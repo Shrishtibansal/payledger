@@ -20,6 +20,9 @@ export interface AppConfig {
   processorLatencyMs: number;
   /** Simulated bank transfer time before a payout is marked paid. */
   payoutDelaySeconds: number;
+  /** Allow webhook URLs on localhost/private networks. Only sensible in development and tests. */
+  allowPrivateWebhookUrls: boolean;
+  webhookTimeoutMs: number;
 }
 
 function required(env: NodeJS.ProcessEnv, name: string): string {
@@ -81,6 +84,10 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): AppConfig {
     rateLimitPerMinute: positiveInt(env.RATE_LIMIT_PER_MINUTE ?? '100', 'RATE_LIMIT_PER_MINUTE'),
     processorLatencyMs: nonNegativeInt(env.PROCESSOR_LATENCY_MS ?? '0', 'PROCESSOR_LATENCY_MS'),
     payoutDelaySeconds: nonNegativeInt(env.PAYOUT_DELAY_SECONDS ?? '30', 'PAYOUT_DELAY_SECONDS'),
+    // Section 8: localhost only when NODE_ENV=development, never in production.
+    allowPrivateWebhookUrls:
+      nodeEnv === 'development' && env.WEBHOOK_ALLOW_PRIVATE_URLS !== 'false',
+    webhookTimeoutMs: positiveInt(env.WEBHOOK_TIMEOUT_MS ?? '5000', 'WEBHOOK_TIMEOUT_MS'),
   };
 }
 

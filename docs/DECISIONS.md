@@ -152,3 +152,24 @@ Each entry: context, options considered, decision, why, trade-off. Newest at the
 
 - **Decision.** `GET /v1/balance_transactions` is a query over the merchant's `merchant_payable` entries, with the running balance from a window function (`sum(...) OVER (ORDER BY entry id)`), computed before the page is cut. Ids are `bt_<entry id>`.
 - **Why.** No second copy of the data that could drift from the ledger. Entry ids are a bigserial, so they are a natural, strictly increasing cursor.
+
+## D-026 Webhooks: outbox rows via an emit hook (Phase 6)
+
+- **Decision.** `EventsService.emit()` runs registered hooks inside the caller's transaction; the webhooks module registers one that inserts a `webhook_deliveries` row per subscribed, enabled endpoint. A unique `(event_id, endpoint_id)` stops duplicates.
+- **Why.** The transactional outbox without a circular dependency between events and webhooks. If the payment rolls back, so do its event and deliveries (tested with a refused refund).
+
+## D-027 SSRF: checked on save AND on every connection (Phase 6)
+
+- **Decision.** On save: http/https only, no credentials, no localhost/`.local`, no private IP literals (unless `NODE_ENV=development`). On send: the HTTP client uses our own DNS lookup that refuses private, loopback, link-local, CGNAT and IPv4-mapped private addresses, so the address we connect to is the address we checked. Redirects are never followed.
+- **Why.** Checking only at save time is defeated by DNS rebinding (the name resolves to a public IP when saved and to 169.254.169.254 later) and by redirects. Validating inside the connection's lookup closes the time-of-check/time-of-use gap.
+- **Trade-off.** Endpoint secrets are stored in plain text because HMAC signing needs them; encrypting them with a key from a secrets manager is listed as future work.
+
+## D-028 Webhook worker claims with SKIP LOCKED plus a lease (Phase 6)
+
+- **Decision.** One short transaction selects due rows `FOR UPDATE OF d SKIP LOCKED`, sets `locked_until = now() + 60 s`, and commits; HTTP calls happen after, with no transaction open; results are written one row at a time.
+- **Why.** Two workers skip each other's rows, so a delivery is never sent by both (tested with two concurrent passes over 30 deliveries). The lease covers the time between the claim and the result; if a worker dies mid-send, the lease expires and another worker retries — at-least-once delivery.
+
+## D-029 Job scheduler: loops with advisory locks, embedded or separate (Phase 6)
+
+- **Decision.** `JobScheduler` runs each job in its own loop (run, then sleep), so runs never overlap. Exclusive jobs take `pg_try_advisory_lock(hashtext('payledger:<job>'))` on a dedicated connection and skip the run if another worker holds it. `worker.ts` starts it; `main.ts` starts it too when `WORKER_MODE=embedded` (single free-tier instance).
+- **Why.** No extra infrastructure (no Redis, no cron); the database we already have coordinates the workers. Moved from Phase 7 to Phase 6 because webhooks need a running loop.

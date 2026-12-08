@@ -15,6 +15,8 @@ import { PaymentMethodsModule } from './payment-methods/payment-methods.module';
 import { RefundsModule } from './refunds/refunds.module';
 import { PayoutsModule } from './payouts/payouts.module';
 import { BalanceModule } from './balance/balance.module';
+import { WebhooksModule } from './webhooks/webhooks.module';
+import { JobsModule } from './jobs/jobs.module';
 import { assignRequestId } from './common/request-id';
 import { LOG_REDACT_PATHS } from './common/logging';
 
@@ -50,6 +52,8 @@ import { LOG_REDACT_PATHS } from './common/logging';
     RefundsModule,
     PayoutsModule,
     BalanceModule,
+    WebhooksModule,
+    JobsModule,
   ],
 })
 export class AppModule {}
