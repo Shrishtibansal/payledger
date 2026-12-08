@@ -22,10 +22,14 @@ describe('SSRF protection', () => {
     'not-an-ip',
   ])('blocks %s', (ip) => expect(isPrivateAddress(ip)).toBe(true));
 
-  it.each(['8.8.8.8', '1.1.1.1', '172.32.0.1', '192.169.0.1', '2606:4700:4700::1111', '::ffff:8.8.8.8'])(
-    'allows public %s',
-    (ip) => expect(isPrivateAddress(ip)).toBe(false),
-  );
+  it.each([
+    '8.8.8.8',
+    '1.1.1.1',
+    '172.32.0.1',
+    '192.169.0.1',
+    '2606:4700:4700::1111',
+    '::ffff:8.8.8.8',
+  ])('allows public %s', (ip) => expect(isPrivateAddress(ip)).toBe(false));
 
   it.each([
     'ftp://example.test/hook',
@@ -42,7 +46,9 @@ describe('SSRF protection', () => {
   });
 
   it('accepts public URLs, and localhost only when private URLs are allowed (development)', () => {
-    expect(checkWebhookUrl('https://hooks.example.test/payledger', false).hostname).toBe('hooks.example.test');
+    expect(checkWebhookUrl('https://hooks.example.test/payledger', false).hostname).toBe(
+      'hooks.example.test',
+    );
     expect(checkWebhookUrl('http://localhost:4000/hook', true).port).toBe('4000');
   });
 });

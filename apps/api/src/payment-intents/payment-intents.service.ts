@@ -10,6 +10,7 @@ import { ListQuery, paginate, toList } from '../common/pagination';
 import { Customer } from '../customers/customer.entity';
 import { EventsService } from '../events/events.service';
 import { LedgerService } from '../ledger/ledger.service';
+import { MetricsService } from '../metrics/metrics.service';
 import { PaymentMethod } from '../payment-methods/payment-method.entity';
 import { IdempotencyService, IdempotentRequest, Outcome } from '../idempotency/idempotency.service';
 import { ChargeResult, FakeProcessorService } from '../processor/fake-processor.service';
@@ -42,6 +43,7 @@ export class PaymentIntentsService {
     private readonly events: EventsService,
     private readonly processor: FakeProcessorService,
     private readonly idempotency: IdempotencyService,
+    private readonly metrics: MetricsService,
   ) {}
 
   async create(
@@ -205,6 +207,10 @@ export class PaymentIntentsService {
           : presentPaymentIntent(await this.lock(m, id, auth.merchantId));
         if (keyId) await this.idempotency.complete(m, keyId, 200, presented);
         return presented;
+      });
+      // Counted after COMMIT, so a rolled-back result is never counted.
+      this.metrics.payments.inc({
+        status: body.status === 'requires_payment_method' ? 'failed' : body.status,
       });
       return { status: 200, body, replayed: false };
     } catch (err) {

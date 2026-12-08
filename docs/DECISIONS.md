@@ -173,3 +173,19 @@ Each entry: context, options considered, decision, why, trade-off. Newest at the
 
 - **Decision.** `JobScheduler` runs each job in its own loop (run, then sleep), so runs never overlap. Exclusive jobs take `pg_try_advisory_lock(hashtext('payledger:<job>'))` on a dedicated connection and skip the run if another worker holds it. `worker.ts` starts it; `main.ts` starts it too when `WORKER_MODE=embedded` (single free-tier instance).
 - **Why.** No extra infrastructure (no Redis, no cron); the database we already have coordinates the workers. Moved from Phase 7 to Phase 6 because webhooks need a running loop.
+
+## D-030 Recovery reuses confirm's step 3 (Phase 7)
+
+- **Decision.** `RecoveryService` finds intents `processing` for more than 60 s, asks the processor for the saved attempt reference, and calls the same `applyProcessorResult()` (or `markUnseen()`) that confirm uses, inside a transaction that locks the intent.
+- **Why.** One code path for "apply a processor result", so recovery cannot drift from the normal flow. Because it locks the intent and checks it is still `processing`, recovery racing a late step 3 (or another recovery) changes nothing the second time — tested with three concurrent recoveries → one capture.
+
+## D-031 Reconciliation in one REPEATABLE READ snapshot (Phase 7)
+
+- **Decision.** All seven checks run in one `REPEATABLE READ` transaction; each check is a query that returns the ids of wrong things (up to 5 kept as examples). Runs are stored in `reconciliation_runs` and exposed to admins.
+- **Why.** Under READ COMMITTED each query would see a different moment; a payment committing between "sum debits" and "sum credits" would look like an error. A single snapshot makes the checks consistent with each other while payments continue.
+
+## D-032 Metrics registry per app; route patterns as labels (Phase 7)
+
+- **Decision.** `prom-client` with a registry owned by `MetricsService` (not the global one); HTTP histogram labelled by route pattern (`/v1/payment_intents/:id/confirm`), never by the real path. Payment outcomes are counted after COMMIT.
+- **Why.** Several Nest apps in one test process would collide on the global registry. Real paths contain ids, which would create one time series per payment and overwhelm Prometheus (cardinality explosion).
+- **Note.** `/metrics` has no auth and contains no merchant data; in production it should be reachable from the internal network only.

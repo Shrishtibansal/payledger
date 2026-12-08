@@ -8,6 +8,8 @@ import { jsonBody } from './common/json-body';
 import { AppConfig } from './config/env';
 import { DataSource } from 'typeorm';
 import { apiRequestLogger } from './api-logs/api-request-log.middleware';
+import { httpMetrics } from './metrics/http-metrics.middleware';
+import { MetricsService } from './metrics/metrics.service';
 
 /**
  * Everything that configures the HTTP app lives here, so the real server and the integration
@@ -15,6 +17,7 @@ import { apiRequestLogger } from './api-logs/api-request-log.middleware';
  */
 export function configureApp(app: INestApplication, config: AppConfig): void {
   app.useLogger(app.get(Logger));
+  app.use(httpMetrics(app.get(MetricsService)));
   app.use(helmet());
   app.use(jsonBody('100kb'));
   app.use('/v1', apiRequestLogger(app.get(DataSource)));
