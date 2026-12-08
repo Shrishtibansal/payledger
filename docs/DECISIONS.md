@@ -96,3 +96,24 @@ Each entry: context, options considered, decision, why, trade-off. Newest at the
 - **Decision.** An Express middleware on `/v1` inserts the `api_request_logs` row on the response's `finish` event, fire-and-forget. Only method, path (no query string), status and duration are stored.
 - **Why.** Logging adds no latency and a logging failure never fails a payment request. Query strings can carry emails or other data that does not belong in a log table.
 - **Trade-off.** A crash right after a response can lose that one log row; acceptable for an operational log (it is not the audit log, which is written inside the business transaction).
+
+## D-016 One processor reference per confirm attempt, not the intent id (Phase 3)
+
+- **Context.** Section 5.5 says to call the processor "with the intent id as reference", and the processor is idempotent on the reference. A test showed the consequence: after a decline, a retry with a good card returned the stored decline, because the processor had already answered for that reference.
+- **Decision.** Step 1 of confirm generates `att_<random>` and saves it in `payment_intents.processor_reference` **before** the processor is called. The processor is idempotent on that.
+- **Why.** Retrying the _same_ attempt (a network retry, or crash recovery reading the saved reference) can never charge twice, while a _new_ attempt after a decline is a new charge. This is the same distinction a real processor makes between a retried request and a new charge.
+
+## D-017 Declines return 200 with the intent, not a 402 (Phase 3)
+
+- **Decision.** `POST /confirm` that ends in a decline returns 200 and the intent in `requires_payment_method` with `last_payment_error { code, message }`. Invalid card _input_ (Luhn, expiry) on `POST /v1/payment_methods` is a 402 `card_error`.
+- **Why.** The request itself succeeded: the intent moved to a well-defined state the client must look at anyway. One response shape for every confirm outcome (succeeded, declined, processing) keeps client code simple and is easy to store for idempotent replay. Stripe returns 402 here; the trade-off is documented.
+
+## D-018 Processor errors leave the intent in `processing` (Phase 3)
+
+- **Decision.** If the processor call throws (test card `…0119`, a timeout, a crash), confirm returns 200 with `status: processing` and posts nothing. The recovery job (Phase 7) asks the processor what happened, using the saved reference.
+- **Why.** After a timeout we do not know whether the card was charged. Marking it failed could lose a real charge; marking it succeeded could invent money. Only the processor knows, so we ask it.
+
+## D-019 Fake processor lives in the same database, behind a service (Phase 3)
+
+- **Decision.** `processor_cards` and `processor_charges` are tables the rest of the app never queries; only `FakeProcessorService` touches them, with its own statements (never inside our transactions).
+- **Why.** It behaves like an external system (separate commits, idempotent API, latency) without running a second service. Swapping in a real HTTP client later changes one class.

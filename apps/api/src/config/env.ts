@@ -16,6 +16,8 @@ export interface AppConfig {
   logLevel: string;
   /** Requests per API key per 60-second window (Section 10). */
   rateLimitPerMinute: number;
+  /** Artificial delay of the fake processor, to make "processing" observable. */
+  processorLatencyMs: number;
 }
 
 function required(env: NodeJS.ProcessEnv, name: string): string {
@@ -37,6 +39,13 @@ function positiveInt(value: string, name: string): number {
   const n = Number(value);
   if (!Number.isInteger(n) || n <= 0)
     throw new Error(`${name} must be a positive integer; got "${value}"`);
+  return n;
+}
+
+function nonNegativeInt(value: string, name: string): number {
+  const n = Number(value);
+  if (!Number.isInteger(n) || n < 0)
+    throw new Error(`${name} must be a whole number >= 0; got "${value}"`);
   return n;
 }
 
@@ -68,6 +77,7 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): AppConfig {
     ),
     logLevel: env.LOG_LEVEL ?? 'info',
     rateLimitPerMinute: positiveInt(env.RATE_LIMIT_PER_MINUTE ?? '100', 'RATE_LIMIT_PER_MINUTE'),
+    processorLatencyMs: nonNegativeInt(env.PROCESSOR_LATENCY_MS ?? '0', 'PROCESSOR_LATENCY_MS'),
   };
 }
 

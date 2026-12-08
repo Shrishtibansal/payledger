@@ -7,6 +7,10 @@ import { HealthModule } from './health/health.module';
 import { LedgerModule } from './ledger/ledger.module';
 import { AuditModule } from './audit/audit.module';
 import { AuthModule } from './auth/auth.module';
+import { CustomersModule } from './customers/customers.module';
+import { EventsModule } from './events/events.module';
+import { PaymentIntentsModule } from './payment-intents/payment-intents.module';
+import { PaymentMethodsModule } from './payment-methods/payment-methods.module';
 import { assignRequestId } from './common/request-id';
 import { LOG_REDACT_PATHS } from './common/logging';
 
@@ -34,6 +38,10 @@ import { LOG_REDACT_PATHS } from './common/logging';
     LedgerModule,
     AuditModule,
     AuthModule,
+    EventsModule,
+    CustomersModule,
+    PaymentMethodsModule,
+    PaymentIntentsModule,
   ],
 })
 export class AppModule {}

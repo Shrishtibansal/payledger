@@ -36,19 +36,15 @@ export class AuthService implements OnModuleInit {
     let merchant: Merchant;
     try {
       merchant = await this.dataSource.transaction(async (m) => {
-        const created = await m
-          .getRepository(Merchant)
-          .save(
-            m
-              .getRepository(Merchant)
-              .create({
-                name: input.name.trim(),
-                email,
-                passwordHash,
-                status: 'active',
-                role: 'merchant',
-              }),
-          );
+        const created = await m.getRepository(Merchant).save(
+          m.getRepository(Merchant).create({
+            name: input.name.trim(),
+            email,
+            passwordHash,
+            status: 'active',
+            role: 'merchant',
+          }),
+        );
         await this.audit.record(
           {
             merchantId: created.id,

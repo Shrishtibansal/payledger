@@ -14,5 +14,8 @@ export function useTestEnv(): void {
   process.env.NODE_ENV = 'test';
   process.env.DATABASE_URL = appUrl;
   process.env.DATABASE_OWNER_URL = ownerUrl;
+  // Tests are fast and unthrottled unless a suite overrides these on purpose.
+  process.env.PROCESSOR_LATENCY_MS = '0';
+  process.env.RATE_LIMIT_PER_MINUTE = '1000000';
   process.env.JWT_SECRET ??= 'test-secret-test-secret-test-secret-1234';
 }
