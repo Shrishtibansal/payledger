@@ -4,7 +4,7 @@ import { DataSource } from 'typeorm';
 import { requestIdOf } from '../common/request-id';
 
 /**
- * Records every /v1 request that reached a merchant (Section 11): method, path, status and
+ * Records every /v1 request made with a merchant's API key (Section 11): method, path, status and
  * duration only. Never the body or the query string, which may hold card data or emails.
  * The insert runs after the response has been sent, so it adds no latency, and a failure to
  * log never fails the request.
@@ -14,8 +14,10 @@ export function apiRequestLogger(dataSource: DataSource) {
   return (req: Request, res: Response, next: NextFunction) => {
     const started = process.hrtime.bigint();
     res.on('finish', () => {
-      const merchantId = req.auth?.merchantId;
-      if (!merchantId) return; // unauthenticated: there is no merchant to show it to
+      // Only API-key traffic: unauthenticated requests have no merchant to show them to, and
+      // the dashboard's own calls are not the integration traffic this log is for.
+      if (req.auth?.via !== 'api_key') return;
+      const merchantId = req.auth.merchantId;
       const durationMs = Number((process.hrtime.bigint() - started) / 1_000_000n);
       dataSource
         .query(

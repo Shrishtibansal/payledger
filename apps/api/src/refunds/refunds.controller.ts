@@ -2,7 +2,7 @@ import { Body, Controller, Get, Param, Post, Query, Res, UseGuards } from '@nest
 import { ApiBearerAuth, ApiProperty, ApiPropertyOptional, ApiTags } from '@nestjs/swagger';
 import type { Response } from 'express';
 import { IsIn, IsInt, IsOptional, IsUUID, Min } from 'class-validator';
-import { ApiKeyGuard } from '../api-keys/api-key.guard';
+import { ApiAuthGuard } from '../api-keys/api-auth.guard';
 import { Auth, AuthContext, Meta, RequestMeta } from '../common/auth/auth-context';
 import { IdParam } from '../common/id-param.pipe';
 import { ListQuery } from '../common/pagination';
@@ -36,7 +36,7 @@ class ListRefundsQuery extends ListQuery {
 
 @ApiTags('Refunds')
 @ApiBearerAuth('api-key')
-@UseGuards(ApiKeyGuard)
+@UseGuards(ApiAuthGuard)
 @Controller('v1/refunds')
 export class RefundsController {
   constructor(private readonly refunds: RefundsService) {}

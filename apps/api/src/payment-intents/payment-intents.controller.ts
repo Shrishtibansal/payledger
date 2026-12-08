@@ -1,7 +1,7 @@
 import { Body, Controller, Get, Param, Post, Query, Res, UseGuards } from '@nestjs/common';
 import type { Response } from 'express';
 import { ApiBearerAuth, ApiTags } from '@nestjs/swagger';
-import { ApiKeyGuard } from '../api-keys/api-key.guard';
+import { ApiAuthGuard } from '../api-keys/api-auth.guard';
 import { Auth, AuthContext } from '../common/auth/auth-context';
 import { IdParam } from '../common/id-param.pipe';
 import { Idempotent, send } from '../idempotency/idempotency-key.decorator';
@@ -15,7 +15,7 @@ import { PaymentIntentsService } from './payment-intents.service';
 
 @ApiTags('Payment intents')
 @ApiBearerAuth('api-key')
-@UseGuards(ApiKeyGuard)
+@UseGuards(ApiAuthGuard)
 @Controller('v1/payment_intents')
 export class PaymentIntentsController {
   constructor(private readonly intents: PaymentIntentsService) {}

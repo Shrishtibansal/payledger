@@ -2,7 +2,7 @@ import { Body, Controller, Get, Param, Post, Query, Res, UseGuards } from '@nest
 import { ApiBearerAuth, ApiProperty, ApiTags } from '@nestjs/swagger';
 import type { Response } from 'express';
 import { IsDefined } from 'class-validator';
-import { ApiKeyGuard } from '../api-keys/api-key.guard';
+import { ApiAuthGuard } from '../api-keys/api-auth.guard';
 import { Auth, AuthContext, Meta, RequestMeta } from '../common/auth/auth-context';
 import { IdParam } from '../common/id-param.pipe';
 import { ListQuery } from '../common/pagination';
@@ -22,7 +22,7 @@ class CreatePayoutDto {
 
 @ApiTags('Payouts')
 @ApiBearerAuth('api-key')
-@UseGuards(ApiKeyGuard)
+@UseGuards(ApiAuthGuard)
 @Controller('v1/payouts')
 export class PayoutsController {
   constructor(private readonly payouts: PayoutsService) {}

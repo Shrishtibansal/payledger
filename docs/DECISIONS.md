@@ -189,3 +189,23 @@ Each entry: context, options considered, decision, why, trade-off. Newest at the
 - **Decision.** `prom-client` with a registry owned by `MetricsService` (not the global one); HTTP histogram labelled by route pattern (`/v1/payment_intents/:id/confirm`), never by the real path. Payment outcomes are counted after COMMIT.
 - **Why.** Several Nest apps in one test process would collide on the global registry. Real paths contain ids, which would create one time series per payment and overwhelm Prometheus (cardinality explosion).
 - **Note.** `/metrics` has no auth and contains no merchant data; in production it should be reachable from the internal network only.
+
+## D-033 The dashboard reads /v1 with its session token (Phase 8)
+
+- **Decision.** `ApiAuthGuard` accepts either a secret key (`sk_test_…`) or a dashboard JWT. With a JWT the request is authenticated as that merchant (`via: 'dashboard'`), skips the API-key rate limit and is not written to API logs. Dashboard-only data (overview numbers, ledger lines of a payment, test payments) lives under `/dashboard/*`.
+- **Why.** The dashboard shows exactly what the public API returns, with no second copy of the payments, refunds, webhooks or events logic. API logs stay a record of the merchant's own integration, not of clicks in the dashboard.
+
+## D-034 Session token in sessionStorage; no refresh token (Phase 8)
+
+- **Decision.** The 15-minute access token is kept in `sessionStorage`; a 401 from any call logs the user out. There is no refresh token.
+- **Why.** `sessionStorage` is per tab and cleared when the tab closes, so a token does not outlive the session. XSS could still read it; httpOnly cookies would avoid that but need CSRF protection, which is more than a test-mode demo needs. Listed as a limitation in the README.
+
+## D-035 "Create test payment" in the dashboard (Phase 8)
+
+- **Decision.** `POST /dashboard/test-payment` takes an amount, a currency and one of the published test cards, then runs the normal tokenize → create → confirm services for the logged-in merchant. It takes no idempotency key: every click is meant to be a new payment.
+- **Why.** A visitor can watch a payment move through the ledger, events and webhooks without writing code. It goes through the same services as the API, so the demo cannot show behaviour the API does not have.
+
+## D-036 Dashboard routes never share a prefix with the API (Phase 8)
+
+- **Decision.** The admin page is served at `/platform`, not `/admin`.
+- **Why.** The dev server (and nginx in production) forwards `/v1`, `/auth`, `/me`, `/dashboard` and `/admin` to the API. A page at `/admin` worked when reached by clicking, but a reload sent the browser to the API and showed JSON. Found during the manual walkthrough.

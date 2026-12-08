@@ -3,7 +3,7 @@ import { ApiBearerAuth, ApiTags } from '@nestjs/swagger';
 import { InjectDataSource } from '@nestjs/typeorm';
 import { IsIn, IsOptional } from 'class-validator';
 import { DataSource } from 'typeorm';
-import { ApiKeyGuard } from '../api-keys/api-key.guard';
+import { ApiAuthGuard } from '../api-keys/api-auth.guard';
 import { Auth, AuthContext } from '../common/auth/auth-context';
 import { ApiError } from '../common/errors/api-error';
 import { IdParam } from '../common/id-param.pipe';
@@ -18,7 +18,7 @@ class ListEventsQuery extends ListQuery {
 
 @ApiTags('Events')
 @ApiBearerAuth('api-key')
-@UseGuards(ApiKeyGuard)
+@UseGuards(ApiAuthGuard)
 @Controller('v1/events')
 export class EventsController {
   constructor(@InjectDataSource() private readonly dataSource: DataSource) {}

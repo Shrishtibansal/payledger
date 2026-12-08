@@ -14,7 +14,7 @@ import {
   ValidateNested,
 } from 'class-validator';
 import { DataSource } from 'typeorm';
-import { ApiKeyGuard } from '../api-keys/api-key.guard';
+import { ApiAuthGuard } from '../api-keys/api-auth.guard';
 import { Auth, AuthContext } from '../common/auth/auth-context';
 import { ApiError } from '../common/errors/api-error';
 import { Customer } from '../customers/customer.entity';
@@ -64,7 +64,7 @@ const cardError = (code: string, message: string, param: string) =>
 
 @ApiTags('Payment methods')
 @ApiBearerAuth('api-key')
-@UseGuards(ApiKeyGuard)
+@UseGuards(ApiAuthGuard)
 @Controller('v1/payment_methods')
 export class PaymentMethodsController {
   constructor(

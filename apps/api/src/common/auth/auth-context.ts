@@ -4,7 +4,7 @@ import { requestIdOf } from '../request-id';
 
 export type MerchantRole = 'merchant' | 'admin';
 
-/** Who is calling. Set by ApiKeyGuard (/v1) or DashboardAuthGuard (dashboard routes). */
+/** Who is calling. Set by ApiAuthGuard (/v1) or DashboardAuthGuard (dashboard routes). */
 export interface AuthContext {
   merchantId: string;
   role: MerchantRole;

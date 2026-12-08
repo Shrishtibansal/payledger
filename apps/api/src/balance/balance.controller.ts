@@ -4,7 +4,7 @@ import { InjectDataSource } from '@nestjs/typeorm';
 import { Type } from 'class-transformer';
 import { IsIn, IsInt, IsOptional, Matches, Max, Min } from 'class-validator';
 import { DataSource } from 'typeorm';
-import { ApiKeyGuard } from '../api-keys/api-key.guard';
+import { ApiAuthGuard } from '../api-keys/api-auth.guard';
 import { Auth, AuthContext } from '../common/auth/auth-context';
 import { CURRENCY_CODES } from '../common/money/currency';
 import { toList } from '../common/pagination';
@@ -55,7 +55,7 @@ const TYPE_NAMES = {
  */
 @ApiTags('Balance')
 @ApiBearerAuth('api-key')
-@UseGuards(ApiKeyGuard)
+@UseGuards(ApiAuthGuard)
 @Controller('v1')
 export class BalanceController {
   constructor(@InjectDataSource() private readonly dataSource: DataSource) {}

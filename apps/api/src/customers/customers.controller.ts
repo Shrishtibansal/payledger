@@ -4,7 +4,7 @@ import { ApiBearerAuth, ApiProperty, ApiPropertyOptional, ApiTags } from '@nestj
 import { InjectDataSource } from '@nestjs/typeorm';
 import { IsEmail, IsOptional, IsString, MaxLength } from 'class-validator';
 import { DataSource } from 'typeorm';
-import { ApiKeyGuard } from '../api-keys/api-key.guard';
+import { ApiAuthGuard } from '../api-keys/api-auth.guard';
 import { Auth, AuthContext } from '../common/auth/auth-context';
 import { ApiError } from '../common/errors/api-error';
 import { IdParam } from '../common/id-param.pipe';
@@ -43,7 +43,7 @@ class ListCustomersQuery extends ListQuery {
 
 @ApiTags('Customers')
 @ApiBearerAuth('api-key')
-@UseGuards(ApiKeyGuard)
+@UseGuards(ApiAuthGuard)
 @Controller('v1/customers')
 export class CustomersController {
   constructor(

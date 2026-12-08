@@ -21,7 +21,7 @@ import {
   IsString,
   MaxLength,
 } from 'class-validator';
-import { ApiKeyGuard } from '../api-keys/api-key.guard';
+import { ApiAuthGuard } from '../api-keys/api-auth.guard';
 import { Auth, AuthContext, Meta, RequestMeta } from '../common/auth/auth-context';
 import { IdParam } from '../common/id-param.pipe';
 import { ListQuery } from '../common/pagination';
@@ -79,7 +79,7 @@ class UpdateEndpointDto {
 
 @ApiTags('Webhooks')
 @ApiBearerAuth('api-key')
-@UseGuards(ApiKeyGuard)
+@UseGuards(ApiAuthGuard)
 @Controller('v1')
 export class WebhooksController {
   constructor(private readonly webhooks: WebhooksService) {}

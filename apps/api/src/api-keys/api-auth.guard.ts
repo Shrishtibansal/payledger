@@ -1,7 +1,9 @@
 import { CanActivate, ExecutionContext, Inject, Injectable } from '@nestjs/common';
+import { JwtService } from '@nestjs/jwt';
 import { InjectDataSource } from '@nestjs/typeorm';
 import type { Request, Response } from 'express';
 import { DataSource } from 'typeorm';
+import type { JwtPayload } from '../auth/auth.service';
 import { bearerToken } from '../auth/bearer';
 import type { MerchantRole } from '../common/auth/auth-context';
 import { ApiError } from '../common/errors/api-error';
@@ -26,14 +28,19 @@ interface KeyRow {
  * 2. Reject revoked keys and disabled merchants.
  * 3. Apply the per-key rate limit and set the X-RateLimit-* headers.
  * 4. Record last_used_at at most once a minute (no write on every request).
+ *
+ * The dashboard reads the same /v1 resources with its session token (a JWT) instead of a key,
+ * so there is one implementation of every resource. Dashboard calls are not rate limited per
+ * key and not written to the API request log, which shows integrations' traffic only.
  */
 @Injectable()
-export class ApiKeyGuard implements CanActivate {
+export class ApiAuthGuard implements CanActivate {
   private readonly limiter: FixedWindowRateLimiter;
 
   constructor(
     @InjectDataSource() private readonly dataSource: DataSource,
     @Inject(APP_CONFIG) config: AppConfig,
+    private readonly jwt: JwtService,
   ) {
     this.limiter = new FixedWindowRateLimiter(config.rateLimitPerMinute);
   }
@@ -49,6 +56,7 @@ export class ApiKeyGuard implements CanActivate {
         'You did not provide an API key. Use `Authorization: Bearer sk_test_...`.',
       );
     }
+    if (!key.startsWith('sk_')) return this.dashboardSession(req, key);
     if (!looksLikeApiKey(key)) throw invalidKey(key);
 
     const [row]: KeyRow[] = await this.dataSource.query(
@@ -91,6 +99,26 @@ export class ApiKeyGuard implements CanActivate {
         [row.id],
       );
     }
+    return true;
+  }
+
+  private async dashboardSession(req: Request, token: string): Promise<boolean> {
+    let payload: JwtPayload;
+    try {
+      payload = await this.jwt.verifyAsync<JwtPayload>(token);
+    } catch {
+      throw ApiError.unauthenticated(
+        'Invalid API key or session. Use `Authorization: Bearer sk_test_...`.',
+      );
+    }
+    const [merchant]: { id: string; role: MerchantRole; status: string }[] =
+      await this.dataSource.query(`SELECT id, role, status FROM merchants WHERE id = $1`, [
+        payload.sub,
+      ]);
+    if (!merchant || merchant.status !== 'active') {
+      throw ApiError.unauthenticated('Your session is invalid or has expired. Log in again.');
+    }
+    req.auth = { merchantId: merchant.id, role: merchant.role, via: 'dashboard' };
     return true;
   }
 }

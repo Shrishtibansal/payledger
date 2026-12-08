@@ -17,6 +17,7 @@ import { PayoutsModule } from './payouts/payouts.module';
 import { BalanceModule } from './balance/balance.module';
 import { WebhooksModule } from './webhooks/webhooks.module';
 import { JobsModule } from './jobs/jobs.module';
+import { DashboardModule } from './dashboard/dashboard.module';
 import { MetricsModule } from './metrics/metrics.module';
 import { ReliabilityModule } from './reconciliation/reliability.module';
 import { assignRequestId } from './common/request-id';
@@ -57,6 +58,7 @@ import { LOG_REDACT_PATHS } from './common/logging';
     BalanceModule,
     WebhooksModule,
     ReliabilityModule,
+    DashboardModule,
     JobsModule,
   ],
 })
