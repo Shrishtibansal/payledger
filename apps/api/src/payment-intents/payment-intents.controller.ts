@@ -1,4 +1,14 @@
-import { Body, Controller, Get, Param, Post, Query, Res, UseGuards } from '@nestjs/common';
+import {
+  Body,
+  Controller,
+  Get,
+  HttpCode,
+  Param,
+  Post,
+  Query,
+  Res,
+  UseGuards,
+} from '@nestjs/common';
 import type { Response } from 'express';
 import { ApiBearerAuth, ApiTags } from '@nestjs/swagger';
 import { ApiAuthGuard } from '../api-keys/api-auth.guard';
@@ -42,6 +52,7 @@ export class PaymentIntentsController {
 
   /** Idempotency-Key required: this moves money. */
   @Post(':id/confirm')
+  @HttpCode(200)
   async confirm(
     @Auth() auth: AuthContext,
     @Param('id', new IdParam('payment_intent')) id: string,
@@ -53,6 +64,7 @@ export class PaymentIntentsController {
   }
 
   @Post(':id/cancel')
+  @HttpCode(200)
   async cancel(
     @Auth() auth: AuthContext,
     @Param('id', new IdParam('payment_intent')) id: string,

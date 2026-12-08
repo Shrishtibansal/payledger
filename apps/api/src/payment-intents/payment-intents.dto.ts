@@ -54,10 +54,12 @@ export class ConfirmPaymentIntentDto {
 }
 
 export class ListPaymentIntentsQuery extends ListQuery {
+  @ApiPropertyOptional({ enum: STATUSES })
   @IsOptional()
   @IsIn(STATUSES)
   status?: PaymentIntentStatus;
 
+  @ApiPropertyOptional({ format: 'uuid' })
   @IsOptional()
   @IsUUID()
   customer?: string;

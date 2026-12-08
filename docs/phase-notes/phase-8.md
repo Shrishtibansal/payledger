@@ -4,18 +4,18 @@
 
 A React 18 + Vite + Tailwind 4 dashboard in `apps/web`, with the **TEST MODE: no real money moves** banner fixed at the top of every page, including login.
 
-| Page | What it shows / does |
-|---|---|
-| Register / Log in | creates a merchant or signs in; errors come from the API's error body |
-| Overview | available balance, gross volume, success rate, customers; volume-per-day bar chart (opens on the busiest currency, hover tooltips, "view as table"); totals by currency; **Create test payment** |
-| Payments | status filter chips, cursor pagination; detail page with summary, **ledger entries** (debit / credit per account), refunds, event timeline; **Refund** dialog (partial or full) and **Cancel** |
-| Customers | list and detail with the customer's payments |
-| Balance | available per currency, balance transactions with a running balance, recent payouts; **Create payout** dialog |
-| API keys | create (the secret is shown once), revoke, last used |
-| Webhooks | add endpoint (all or chosen events; the signing secret is shown once); detail with deliveries, response body, **Send test event**, **Resend**, enable / disable / delete |
-| Events | type filter; click an event to see the exact JSON a webhook receives |
-| API logs | the merchant's API-key requests: status, method, path, duration, request id |
-| Admin (`/platform`, admins only) | platform trial balance per currency, reconciliation runs with each check, **Run reconciliation now** |
+| Page                             | What it shows / does                                                                                                                                                                             |
+| -------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| Register / Log in                | creates a merchant or signs in; errors come from the API's error body                                                                                                                            |
+| Overview                         | available balance, gross volume, success rate, customers; volume-per-day bar chart (opens on the busiest currency, hover tooltips, "view as table"); totals by currency; **Create test payment** |
+| Payments                         | status filter chips, cursor pagination; detail page with summary, **ledger entries** (debit / credit per account), refunds, event timeline; **Refund** dialog (partial or full) and **Cancel**   |
+| Customers                        | list and detail with the customer's payments                                                                                                                                                     |
+| Balance                          | available per currency, balance transactions with a running balance, recent payouts; **Create payout** dialog                                                                                    |
+| API keys                         | create (the secret is shown once), revoke, last used                                                                                                                                             |
+| Webhooks                         | add endpoint (all or chosen events; the signing secret is shown once); detail with deliveries, response body, **Send test event**, **Resend**, enable / disable / delete                         |
+| Events                           | type filter; click an event to see the exact JSON a webhook receives                                                                                                                             |
+| API logs                         | the merchant's API-key requests: status, method, path, duration, request id                                                                                                                      |
+| Admin (`/platform`, admins only) | platform trial balance per currency, reconciliation runs with each check, **Run reconciliation now**                                                                                             |
 
 Shared pieces: `lib/api.ts` (fetch wrapper, typed errors, idempotency keys, 401 → logout), `lib/useApi.ts` (loading is derived, not set inside the effect), `components/ui.tsx` (cards, tables, badges, modal, pager).
 

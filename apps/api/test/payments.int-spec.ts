@@ -385,14 +385,14 @@ describe('Customers, payment methods and payment intents (integration)', () => {
       await api().get('/v1/payment_intents?status=paid').expect(400);
     });
 
-    it('20 parallel confirms of one intent: exactly one charge, the rest 409', async () => {
+    it('100 parallel confirms of one intent with different keys: exactly one charge, the rest 409', async () => {
       const pi = await intent({ payment_method: await card('4242424242424242') });
       const results = await Promise.all(
-        Array.from({ length: 20 }, () => api().post(`/v1/payment_intents/${pi.id}/confirm`)),
+        Array.from({ length: 100 }, () => api().post(`/v1/payment_intents/${pi.id}/confirm`)),
       );
       const statuses = results.map((r) => r.status).sort();
       expect(statuses.filter((s) => s === 200)).toHaveLength(1);
-      expect(statuses.filter((s) => s === 409)).toHaveLength(19);
+      expect(statuses.filter((s) => s === 409)).toHaveLength(99);
       expect(await count(`SELECT count(*) FROM processor_charges`)).toBe(1);
       expect(await count(`SELECT count(*) FROM ledger_transactions WHERE type = 'capture'`)).toBe(
         1,

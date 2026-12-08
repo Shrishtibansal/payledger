@@ -1,3 +1,4 @@
+import { ApiPropertyOptional } from '@nestjs/swagger';
 import { Type } from 'class-transformer';
 import { IsInt, IsOptional, IsUUID, Max, Min } from 'class-validator';
 import { ObjectLiteral, SelectQueryBuilder } from 'typeorm';
@@ -5,6 +6,7 @@ import { ApiError } from './errors/api-error';
 
 /** Query parameters shared by every list endpoint (Section 7). */
 export class ListQuery {
+  @ApiPropertyOptional({ minimum: 1, maximum: 100, default: 10, description: 'Page size' })
   @IsOptional()
   @Type(() => Number)
   @IsInt()
@@ -12,6 +14,11 @@ export class ListQuery {
   @Max(100)
   limit?: number;
 
+  @ApiPropertyOptional({
+    format: 'uuid',
+    description:
+      'Cursor: the id of the last object of the previous page (results are newest first)',
+  })
   @IsOptional()
   @IsUUID()
   starting_after?: string;

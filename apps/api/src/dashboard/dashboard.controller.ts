@@ -108,12 +108,10 @@ export class DashboardController {
       .getRepository(PaymentIntent)
       .findOneBy({ id, merchantId: auth.merchantId });
     if (!intent) throw ApiError.notFound('payment_intent', id);
-    const refunds = await this.dataSource
-      .getRepository(Refund)
-      .find({
-        where: { paymentIntentId: id, merchantId: auth.merchantId },
-        order: { createdAt: 'ASC' },
-      });
+    const refunds = await this.dataSource.getRepository(Refund).find({
+      where: { paymentIntentId: id, merchantId: auth.merchantId },
+      order: { createdAt: 'ASC' },
+    });
     const events: { payload: unknown }[] = await this.dataSource.query(
       `SELECT payload FROM events
         WHERE merchant_id = $1

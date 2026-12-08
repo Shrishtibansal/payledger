@@ -1,5 +1,5 @@
 import { INestApplication } from '@nestjs/common';
-import { DocumentBuilder, SwaggerModule } from '@nestjs/swagger';
+import { SwaggerModule } from '@nestjs/swagger';
 import helmet from 'helmet';
 import { Logger } from 'nestjs-pino';
 import { ApiErrorFilter } from './common/errors/error.filter';
@@ -10,6 +10,7 @@ import { DataSource } from 'typeorm';
 import { apiRequestLogger } from './api-logs/api-request-log.middleware';
 import { httpMetrics } from './metrics/http-metrics.middleware';
 import { MetricsService } from './metrics/metrics.service';
+import { buildOpenApiDocument } from './openapi';
 
 /**
  * Everything that configures the HTTP app lives here, so the real server and the integration
@@ -17,6 +18,11 @@ import { MetricsService } from './metrics/metrics.service';
  */
 export function configureApp(app: INestApplication, config: AppConfig): void {
   app.useLogger(app.get(Logger));
+  // Behind nginx or a platform router, trust exactly that many hops for X-Forwarded-For, so audit
+  // logs record the client's IP. Never "true": a client could then spoof its address.
+  if (config.trustProxyHops > 0) {
+    app.getHttpAdapter().getInstance().set('trust proxy', config.trustProxyHops);
+  }
   app.use(httpMetrics(app.get(MetricsService)));
   app.use(helmet());
   app.use(jsonBody('100kb'));
@@ -29,17 +35,5 @@ export function configureApp(app: INestApplication, config: AppConfig): void {
   app.useGlobalFilters(new ApiErrorFilter());
   app.enableShutdownHooks();
 
-  const swagger = new DocumentBuilder()
-    .setTitle('PayLedger API')
-    .setDescription(
-      'TEST MODE: no real money moves. A Stripe-style payments API built on a double-entry ledger.',
-    )
-    .setVersion('1')
-    .addBearerAuth(
-      { type: 'http', scheme: 'bearer', description: 'sk_test_... API key' },
-      'api-key',
-    )
-    .addBearerAuth({ type: 'http', scheme: 'bearer', description: 'Dashboard JWT' }, 'dashboard')
-    .build();
-  SwaggerModule.setup('docs', app, () => SwaggerModule.createDocument(app, swagger));
+  SwaggerModule.setup('docs', app, () => buildOpenApiDocument(app));
 }

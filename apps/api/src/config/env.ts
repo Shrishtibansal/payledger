@@ -23,6 +23,8 @@ export interface AppConfig {
   /** Allow webhook URLs on localhost/private networks. Only sensible in development and tests. */
   allowPrivateWebhookUrls: boolean;
   webhookTimeoutMs: number;
+  /** Reverse proxies in front of the API (nginx, a platform router), so req.ip is the client. */
+  trustProxyHops: number;
 }
 
 function required(env: NodeJS.ProcessEnv, name: string): string {
@@ -88,6 +90,7 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): AppConfig {
     allowPrivateWebhookUrls:
       nodeEnv === 'development' && env.WEBHOOK_ALLOW_PRIVATE_URLS !== 'false',
     webhookTimeoutMs: positiveInt(env.WEBHOOK_TIMEOUT_MS ?? '5000', 'WEBHOOK_TIMEOUT_MS'),
+    trustProxyHops: nonNegativeInt(env.TRUST_PROXY_HOPS ?? '0', 'TRUST_PROXY_HOPS'),
   };
 }
 

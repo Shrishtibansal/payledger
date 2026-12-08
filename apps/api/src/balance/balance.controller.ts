@@ -1,5 +1,5 @@
 import { Controller, Get, Query, UseGuards } from '@nestjs/common';
-import { ApiBearerAuth, ApiTags } from '@nestjs/swagger';
+import { ApiBearerAuth, ApiPropertyOptional, ApiTags } from '@nestjs/swagger';
 import { InjectDataSource } from '@nestjs/typeorm';
 import { Type } from 'class-transformer';
 import { IsIn, IsInt, IsOptional, Matches, Max, Min } from 'class-validator';
@@ -11,6 +11,7 @@ import { toList } from '../common/pagination';
 import { ACCOUNT_CODES } from '../ledger/ledger.types';
 
 class BalanceTransactionsQuery {
+  @ApiPropertyOptional({ minimum: 1, maximum: 100, default: 10 })
   @IsOptional()
   @Type(() => Number)
   @IsInt()
@@ -19,12 +20,14 @@ class BalanceTransactionsQuery {
   limit?: number;
 
   /** Balance transaction ids are ledger entry ids: `bt_<number>`. */
+  @ApiPropertyOptional({ example: 'bt_1042', description: 'Cursor: id of the last item seen' })
   @IsOptional()
   @Matches(/^bt_[0-9]{1,18}$/, {
     message: 'starting_after must be a balance transaction id (bt_...)',
   })
   starting_after?: string;
 
+  @ApiPropertyOptional({ enum: CURRENCY_CODES })
   @IsOptional()
   @IsIn(CURRENCY_CODES)
   currency?: string;

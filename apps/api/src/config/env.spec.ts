@@ -9,6 +9,12 @@ describe('loadConfig', () => {
     expect(c.databaseOwnerUrl).toBe('postgres://x');
   });
 
+  it('trusts no proxy unless told how many hops', () => {
+    expect(loadConfig(base).trustProxyHops).toBe(0);
+    expect(loadConfig({ ...base, TRUST_PROXY_HOPS: '1' }).trustProxyHops).toBe(1);
+    expect(() => loadConfig({ ...base, TRUST_PROXY_HOPS: 'yes' })).toThrow('TRUST_PROXY_HOPS');
+  });
+
   it('refuses to start without a database url', () => {
     expect(() => loadConfig({ JWT_SECRET: 's' })).toThrow('DATABASE_URL');
   });

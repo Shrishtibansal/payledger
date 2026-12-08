@@ -209,3 +209,34 @@ Each entry: context, options considered, decision, why, trade-off. Newest at the
 
 - **Decision.** The admin page is served at `/platform`, not `/admin`.
 - **Why.** The dev server (and nginx in production) forwards `/v1`, `/auth`, `/me`, `/dashboard` and `/admin` to the API. A page at `/admin` worked when reached by clicking, but a reload sent the browser to the API and showed JSON. Found during the manual walkthrough.
+
+## D-037 One API image for api, worker, migrate and seed; Node 24; nginx in front of the dashboard (Phase 9)
+
+- **Decision.** `apps/api/Dockerfile` is multi-stage (all deps → compile → production deps → slim runtime as the `node` user) and the same image runs four ways: `node dist/main.js`, `node dist/worker.js`, `node dist/database/run-migrations.js` (one-shot, owner role) and `node dist/database/seed.js`. The dashboard image is Vite output served by `nginx-unprivileged`, which proxies the API paths to the `api` container, so the browser talks to one origin. Postgres roles are created by `docker/postgres/init-roles.sh` (the same roles as `db:setup`). Node 24 instead of the spec's Node 20.
+- **Why.** One image means the code that migrates, serves and runs jobs is identical. Node 20 reached end of life in April 2026; 24 is the current LTS and what CI already used. Same-origin through nginx removes CORS setup in Docker.
+- **Note.** The owner's machine has no Docker, so the images are built and the stack is smoke-tested in CI (`docker` job). Locally, each step was run without containers: a production-only `npm ci`, migrations from zero on a fresh database, `NODE_ENV=production node dist/main.js`, the seed, the web build with `--ignore-scripts`, and the init script's SQL expansion.
+
+## D-038 Idempotent responses stored as `json`, not `jsonb` (Phase 9)
+
+- **Decision.** Migration `IdempotencyExactReplay` changes `idempotency_keys.response_body` to `json`.
+- **Why.** `jsonb` re-orders object keys, so a replay carried the same data in a different order. A client comparing or hashing raw responses would see a difference. `json` stores the text as written, so a replay is byte-for-byte the original; the integration test now compares `res.text`. Found by the load test's replay check.
+
+## D-039 Load test in plain Node instead of k6 (Phase 9)
+
+- **Decision.** `load/load-test.mjs` uses only Node's built-in `fetch`. Besides latency percentiles it checks money: balance = sum of nets, one winner in a 50-way confirm race, byte-identical replays, reconciliation passes. CI runs a 15-second version against the built server.
+- **Why.** Anyone with Node can run it (k6 is not installed on the owner's machine), and a load test for a payments system should fail on wrong money, not only on slow responses.
+
+## D-040 Demo data through the public API, all "now" (Phase 9)
+
+- **Decision.** `seed.ts` is an HTTP client: it registers the demo merchant, creates a key, then uses `/v1` like a merchant's server. It does not backdate anything.
+- **Why.** Every seeded row went through validation, the ledger, events and webhooks, so the demo cannot contain states the API could not produce. Backdating would mean editing timestamps on an append-only ledger, which the database refuses on purpose; the chart therefore starts with one bar on the day of seeding.
+
+## D-041 Cross-cutting OpenAPI details in one file (Phase 9)
+
+- **Decision.** `src/openapi.ts` builds the document: DTOs and controllers describe their own fields, and a post-processing step adds what is the same everywhere: the error schema and the errors each operation can return, the `Idempotency-Key` header (required on confirm, refunds and payouts), and a summary per operation. An integration test pins these.
+- **Why.** Repeating six `@ApiResponse` decorators on ~40 handlers would bury the code and drift. One table is easy to review against the real behaviour, and the test fails if a new `/v1` route forgets the auth error.
+
+## D-042 Proxy trust is a number of hops, off by default (Phase 9)
+
+- **Decision.** `TRUST_PROXY_HOPS` (default 0) sets Express `trust proxy` to that number; Docker sets 1 (nginx).
+- **Why.** Behind a proxy every request would come from the proxy's IP, so audit logs would be useless. `trust proxy = true` would let any client forge `X-Forwarded-For`; a hop count trusts only the proxies that are really there.

@@ -24,7 +24,8 @@ jobs:
       PG_ADMIN_URL: postgres://postgres:postgres@localhost:5432/postgres
       DATABASE_URL_TEST: postgres://payledger_app:payledger_app_dev@localhost:5432/payledger_test
       DATABASE_OWNER_URL_TEST: postgres://payledger_owner:payledger_owner_dev@localhost:5432/payledger_test
-      DATABASE_URL: postgres://payledger_app:payledger_app_dev@localhost:5432/payledger_test
+      DATABASE_URL: postgres://payledger_app:payledger_app_dev@localhost:5432/payledger_dev
+      DATABASE_OWNER_URL: postgres://payledger_owner:payledger_owner_dev@localhost:5432/payledger_dev
       JWT_SECRET: ci-only-secret-ci-only-secret-ci-only-1234
     steps:
       - uses: actions/checkout@v4
@@ -37,8 +38,73 @@ jobs:
       - run: npm run typecheck
       - name: Create database roles and databases
         run: npm run db:setup -w apps/api
-      - name: Unit tests
-        run: npm run test:unit -w apps/api
-      - name: Integration tests (real Postgres)
+      - name: Migrate the test and dev databases
+        run: |
+          npm run migration:run -w apps/api -- --test
+          npm run migration:run -w apps/api
+      - name: Unit tests (with coverage)
+        run: npx jest --selectProjects unit --coverage --coverageReporters=text-summary
+        working-directory: apps/api
+      - name: Integration, concurrency, property and E2E tests (real Postgres)
         run: npm run test:int -w apps/api
       - run: npm run build
+
+      # The built server under load: money must stay exact (balance = sum of nets, one winner in
+      # a 50-way race, reconciliation passes). Short run; see docs/LOAD-TEST.md for full numbers.
+      - name: Load smoke test with money checks
+        working-directory: apps/api
+        env:
+          NODE_ENV: production
+          PORT: 3000
+          WORKER_MODE: embedded
+          PROCESSOR_LATENCY_MS: 50
+          RATE_LIMIT_PER_MINUTE: 1000000
+          LOG_LEVEL: warn
+        run: |
+          node dist/main.js > api.log 2>&1 &
+          for i in $(seq 1 60); do curl -sf localhost:3000/health/ready && break; sleep 1; done
+          node dist/database/seed.js
+          npm run make-admin -- demo@payledger.test
+          API_URL=http://localhost:3000 DURATION=15 CONCURRENCY=20 \
+            ADMIN_EMAIL=demo@payledger.test ADMIN_PASSWORD=demo-password-123 \
+            REPORT=load-report.md node ../../load/load-test.mjs
+          cat load-report.md >> "$GITHUB_STEP_SUMMARY"
+      - name: API log (on failure)
+        if: failure()
+        run: tail -100 apps/api/api.log || true
+
+  docker:
+    # The images and the whole stack, the way a reviewer would run it: docker compose up.
+    needs: test
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build images
+        run: docker compose build
+      - name: Start the stack (postgres, migrate, api, worker, web)
+        run: |
+          docker compose up -d
+          for i in $(seq 1 90); do curl -sf localhost:8080/health/ready && exit 0; sleep 2; done
+          exit 1
+      - name: Smoke test through nginx
+        run: |
+          curl -sf localhost:8080/health/ready
+          curl -sf localhost:8080/ | grep -q 'PayLedger'
+          # A dashboard deep link is served by the SPA, not proxied to the API.
+          curl -sf localhost:8080/platform | grep -q '<div id="root">'
+          # API paths are proxied; without a key the API answers 401 in its own error shape.
+          test "$(curl -s -o /dev/null -w '%{http_code}' localhost:8080/v1/balance)" = 401
+          # /metrics is not proxied: the public port serves the dashboard there, not Prometheus data.
+          ! curl -s localhost:8080/metrics | grep -q payledger_http_request
+          # Security headers survive the per-location Cache-Control headers.
+          curl -sI localhost:8080/ | grep -qi 'x-frame-options: deny'
+      - name: Seed demo data
+        run: docker compose run --rm seed
+      - name: Containers run as non-root
+        run: test "$(docker compose exec -T api id -u)" != 0
+      - name: Logs (on failure)
+        if: failure()
+        run: docker compose logs --tail 100
+      - name: Stop
+        if: always()
+        run: docker compose down -v

@@ -65,7 +65,7 @@ describe('Idempotency keys (integration)', () => {
 
     const second = await post(`/v1/payment_intents/${id}/confirm`, {}, 'key-1').expect(200);
     expect(second.headers['idempotent-replayed']).toBe('true');
-    expect(second.body).toEqual(first.body);
+    expect(second.text).toBe(first.text); // byte-for-byte, not just the same data
     expect(await count(`SELECT count(*) FROM processor_charges`)).toBe(1);
     expect(await count(`SELECT count(*) FROM ledger_transactions`)).toBe(1);
   });

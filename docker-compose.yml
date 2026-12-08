@@ -1,0 +1,101 @@
+# PayLedger, the whole stack on one machine. TEST MODE ONLY: no real money moves.
+#
+#   docker compose up --build              # http://localhost:8080 (dashboard), :3000 (API, /docs)
+#   docker compose run --rm seed           # optional: demo merchant with fake data
+#   docker compose down -v                 # stop and delete the database volume
+#
+# The passwords below are for a local, throwaway database. Override them (and JWT_SECRET) with an
+# .env file next to this one for anything else.
+
+x-api-env: &api-env
+  NODE_ENV: production
+  DATABASE_URL: postgres://payledger_app:${PAYLEDGER_APP_PASSWORD:-payledger_app_dev}@postgres:5432/payledger
+  DATABASE_OWNER_URL: postgres://payledger_owner:${PAYLEDGER_OWNER_PASSWORD:-payledger_owner_dev}@postgres:5432/payledger
+  JWT_SECRET: ${JWT_SECRET:-local-docker-only-secret-change-me-0123456789}
+  DASHBOARD_ORIGIN: http://localhost:8080
+  LOG_LEVEL: info
+  PROCESSOR_LATENCY_MS: 300
+  PAYOUT_DELAY_SECONDS: 30
+  # Requests reach the API through the web container's nginx.
+  TRUST_PROXY_HOPS: 1
+
+x-api-image: &api-image
+  build:
+    context: .
+    dockerfile: apps/api/Dockerfile
+  image: payledger-api:local
+
+services:
+  postgres:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-postgres_dev}
+      PAYLEDGER_OWNER_PASSWORD: ${PAYLEDGER_OWNER_PASSWORD:-payledger_owner_dev}
+      PAYLEDGER_APP_PASSWORD: ${PAYLEDGER_APP_PASSWORD:-payledger_app_dev}
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+      - ./docker/postgres/init-roles.sh:/docker-entrypoint-initdb.d/10-roles.sh:ro
+    healthcheck:
+      test: ['CMD-SHELL', 'pg_isready -h 127.0.0.1 -U postgres'] # TCP: not up until init scripts finish
+      interval: 3s
+      timeout: 3s
+      retries: 20
+
+  # One-shot: applies migrations as the owner role, then exits. The API waits for it.
+  migrate:
+    <<: *api-image
+    command: ['node', 'dist/database/run-migrations.js']
+    environment: *api-env
+    depends_on:
+      postgres:
+        condition: service_healthy
+    restart: 'no'
+
+  api:
+    <<: *api-image
+    environment: *api-env
+    ports: ['3000:3000']
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+    restart: unless-stopped
+
+  worker:
+    <<: *api-image
+    command: ['node', 'dist/worker.js']
+    environment: *api-env
+    # Same image as the API, but no HTTP server: the image's /health/live check does not apply.
+    healthcheck:
+      disable: true
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+    restart: unless-stopped
+
+  web:
+    build:
+      context: .
+      dockerfile: apps/web/Dockerfile
+    image: payledger-web:local
+    environment:
+      API_UPSTREAM: http://api:3000
+    ports: ['8080:8080']
+    depends_on:
+      api:
+        condition: service_healthy
+    restart: unless-stopped
+
+  # Optional demo data: docker compose run --rm seed
+  seed:
+    <<: *api-image
+    command: ['node', 'dist/database/seed.js']
+    environment:
+      SEED_API_URL: http://api:3000
+    depends_on:
+      api:
+        condition: service_healthy
+    profiles: ['tools']
+
+volumes:
+  pgdata:
