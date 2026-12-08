@@ -69,3 +69,30 @@ Each entry: context, options considered, decision, why, trade-off. Newest at the
 - **Decision.** `post()` locks all touched accounts in one `SELECT ... WHERE id = ANY($1) ORDER BY id FOR UPDATE`, and updates them in the same order.
 - **Why.** A single global lock order makes a deadlock cycle impossible; contending postings simply queue. The test runs 40 parallel postings, half listing the accounts in reverse order, with no deadlock and no lost update.
 - **Note.** Transactions use READ COMMITTED: row locks give the correctness we need, and SERIALIZABLE would add retry loops for no benefit here.
+
+## D-011 API keys hashed with SHA-256, passwords with argon2id (Phase 2)
+
+- **Decision.** Passwords: argon2id (`@node-rs/argon2`, prebuilt binaries, no install scripts). API keys: SHA-256, looked up by hash.
+- **Why.** A password is low-entropy and human-chosen, so it needs a slow, memory-hard hash. An API key is 256 random bits; nobody can brute-force that, so a fast hash is safe and lets every API request find its key with one indexed lookup. A slow hash on every API call would cost ~50 ms of CPU per request for no gain.
+
+## D-012 Dashboard JWT re-checks the merchant on every request (Phase 2)
+
+- **Decision.** The JWT (HS256, 15 min, no refresh token) carries only the merchant id and role; the guard re-reads the merchant row and refuses disabled accounts. Admin checks use the role from the database row, not the token.
+- **Why.** Disabling an account or removing admin takes effect at once instead of after up to 15 minutes. The cost is one primary-key lookup per dashboard request.
+
+## D-013 A malformed id is a 404, cross-tenant ids are 404 (Phase 2)
+
+- **Decision.** `IdParam` turns a non-uuid `:id` into the same 404 `resource_missing` as an unknown id, and every lookup filters by `merchant_id`, so another merchant's object is also a 404. A foreign `starting_after` cursor is a 400.
+- **Why.** A client can never tell "exists but not yours" from "does not exist", so ids cannot be probed, and a malformed value never reaches a uuid cast in SQL (which would be a 500).
+
+## D-014 Small additions to the public API (Phase 2)
+
+- `GET /v1/account` — returns the merchant behind the API key. Not in the original endpoint list; added so a developer can check a key works, and so auth, rate limit and request logs could be tested before payments existed.
+- `scripts/make-admin.ts` — registration never creates admins; promoting needs database access.
+- `merchant.registered` audit action, in addition to the list in Section 11.
+
+## D-015 API request log written after the response (Phase 2)
+
+- **Decision.** An Express middleware on `/v1` inserts the `api_request_logs` row on the response's `finish` event, fire-and-forget. Only method, path (no query string), status and duration are stored.
+- **Why.** Logging adds no latency and a logging failure never fails a payment request. Query strings can carry emails or other data that does not belong in a log table.
+- **Trade-off.** A crash right after a response can lose that one log row; acceptable for an operational log (it is not the audit log, which is written inside the business transaction).

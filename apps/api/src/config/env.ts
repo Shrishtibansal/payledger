@@ -14,6 +14,8 @@ export interface AppConfig {
   dashboardOrigin: string;
   workerMode: 'separate' | 'embedded';
   logLevel: string;
+  /** Requests per API key per 60-second window (Section 10). */
+  rateLimitPerMinute: number;
 }
 
 function required(env: NodeJS.ProcessEnv, name: string): string {
@@ -29,6 +31,13 @@ function oneOf<T extends string>(value: string, allowed: readonly T[], name: str
     throw new Error(`${name} must be one of ${allowed.join(', ')}; got "${value}"`);
   }
   return value as T;
+}
+
+function positiveInt(value: string, name: string): number {
+  const n = Number(value);
+  if (!Number.isInteger(n) || n <= 0)
+    throw new Error(`${name} must be a positive integer; got "${value}"`);
+  return n;
 }
 
 export function loadConfig(env: NodeJS.ProcessEnv = process.env): AppConfig {
@@ -58,6 +67,7 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): AppConfig {
       'WORKER_MODE',
     ),
     logLevel: env.LOG_LEVEL ?? 'info',
+    rateLimitPerMinute: positiveInt(env.RATE_LIMIT_PER_MINUTE ?? '100', 'RATE_LIMIT_PER_MINUTE'),
   };
 }
 

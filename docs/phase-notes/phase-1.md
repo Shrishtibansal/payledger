@@ -16,11 +16,11 @@
 
 A 100.00 usd charge with a 3.20 fee:
 
-| Account | Type | Debit | Credit | Balance after |
-|---|---|---|---|---|
-| platform_cash | asset | 10,000 | | 10,000 |
-| merchant_payable | liability | | 9,680 | 9,680 |
-| platform_fee_revenue | revenue | | 320 | 320 |
+| Account              | Type      | Debit  | Credit | Balance after |
+| -------------------- | --------- | ------ | ------ | ------------- |
+| platform_cash        | asset     | 10,000 |        | 10,000        |
+| merchant_payable     | liability |        | 9,680  | 9,680         |
+| platform_fee_revenue | revenue   |        | 320    | 320           |
 
 Assets (10,000) = liabilities (9,680) + revenue (320). The integration test checks exactly these numbers.
 

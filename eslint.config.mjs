@@ -13,7 +13,7 @@ export default tseslint.config(
     files: ['apps/api/**/*.ts'],
     languageOptions: { globals: { ...globals.node, ...globals.jest } },
     rules: {
-      '@typescript-eslint/no-unused-vars': ['error', { argsIgnorePattern: '^_' }],
+      '@typescript-eslint/no-unused-vars': ['error', { argsIgnorePattern: '^_', varsIgnorePattern: '^_', ignoreRestSiblings: true }],
       // Money code must not silently mix number and bigint; keep `any` out of the codebase.
       '@typescript-eslint/no-explicit-any': 'error',
     },

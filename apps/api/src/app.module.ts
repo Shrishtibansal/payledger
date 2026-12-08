@@ -5,6 +5,8 @@ import { APP_CONFIG, AppConfig } from './config/env';
 import { DatabaseModule } from './database/database.module';
 import { HealthModule } from './health/health.module';
 import { LedgerModule } from './ledger/ledger.module';
+import { AuditModule } from './audit/audit.module';
+import { AuthModule } from './auth/auth.module';
 import { assignRequestId } from './common/request-id';
 import { LOG_REDACT_PATHS } from './common/logging';
 
@@ -30,6 +32,8 @@ import { LOG_REDACT_PATHS } from './common/logging';
     DatabaseModule,
     HealthModule,
     LedgerModule,
+    AuditModule,
+    AuthModule,
   ],
 })
 export class AppModule {}

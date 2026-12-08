@@ -6,6 +6,8 @@ import { ApiErrorFilter } from './common/errors/error.filter';
 import { createValidationPipe } from './common/validation';
 import { jsonBody } from './common/json-body';
 import { AppConfig } from './config/env';
+import { DataSource } from 'typeorm';
+import { apiRequestLogger } from './api-logs/api-request-log.middleware';
 
 /**
  * Everything that configures the HTTP app lives here, so the real server and the integration
@@ -15,7 +17,11 @@ export function configureApp(app: INestApplication, config: AppConfig): void {
   app.useLogger(app.get(Logger));
   app.use(helmet());
   app.use(jsonBody('100kb'));
-  app.enableCors({ origin: config.dashboardOrigin, exposedHeaders: ['X-Request-Id'] });
+  app.use('/v1', apiRequestLogger(app.get(DataSource)));
+  app.enableCors({
+    origin: config.dashboardOrigin,
+    exposedHeaders: ['X-Request-Id', 'X-RateLimit-Limit', 'X-RateLimit-Remaining', 'Retry-After'],
+  });
   app.useGlobalPipes(createValidationPipe());
   app.useGlobalFilters(new ApiErrorFilter());
   app.enableShutdownHooks();
