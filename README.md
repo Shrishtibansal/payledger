@@ -4,6 +4,8 @@
 
 **A Stripe-style payments API where money is a double-entry ledger, every money-moving request is idempotent, and 50 parallel confirms on one payment produce exactly one charge.**
 
+**Live demo:** [dashboard](https://payledger-dashboard.onrender.com) (log in as `demo@payledger.test` / `demo-password-123`) · [API docs](https://payledger-api-9ri5.onrender.com/docs). It runs on free tiers, so the first request after 15 idle minutes takes about a minute while the API wakes up.
+
 PayLedger is a payments platform built to show the hard backend problems of moving money: never losing or duplicating it, staying correct under concurrency, delivering webhooks reliably, and recovering safely from crashes. It has a public REST API (`/v1`), a background worker, and a React dashboard.
 
 | Overview                                              | A payment and its ledger lines                                             |
