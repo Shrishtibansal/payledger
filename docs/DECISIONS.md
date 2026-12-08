@@ -41,3 +41,31 @@ Each entry: context, options considered, decision, why, trade-off. Newest at the
 
 - **Context.** Nest converts a JSON syntax error into a generic `BadRequestException`, so the client could not tell broken JSON from a wrong field.
 - **Decision.** `common/json-body.ts` wraps Express's parser (100 KB limit) and turns its errors into `invalid_json` (400) and `payload_too_large` (413) before Nest sees them.
+
+## D-007 Cached balances updated by the service, checked by the database (Phase 1)
+
+- **Context.** Reading a balance by summing every entry gets slower as history grows. A cached `balance` column is fast but can drift from the entries.
+- **Options.** (a) Always sum entries. (b) A trigger on `ledger_entries` that updates the account. (c) The ledger service updates the balance in the same transaction as the entries.
+- **Decision.** (c), plus a reconciliation check (`accountsWithWrongBalance`) that recomputes every balance from entries.
+- **Why.** The service already holds the account row locks, so the update is cheap and explicit in one readable place. A hidden trigger would be harder to explain and test. Drift, if it ever happened, is caught by reconciliation (Phase 7) and by the integration tests.
+- **Trade-off.** Anyone writing to `ledger_entries` without the service would leave balances stale; the app role can only reach the ledger through the service, and reconciliation flags it.
+
+## D-008 `UNIQUE NULLS NOT DISTINCT` for account identity (Phase 1)
+
+- **Context.** System accounts have `merchant_id = NULL`. In a normal unique index `NULL <> NULL`, so two `platform_cash/usd` accounts could be created by two racing requests.
+- **Decision.** One constraint `UNIQUE NULLS NOT DISTINCT (merchant_id, code, currency)` (PostgreSQL 15+) plus `INSERT ... ON CONFLICT DO NOTHING` for lazy creation.
+- **Why.** One rule for system and merchant accounts; the race test creates `platform_cash/jpy` from ten transactions at once and exactly one row exists.
+
+## D-009 Balance enforced by a DEFERRED constraint trigger (Phase 1)
+
+- **Context.** "Debits equal credits" is a property of a whole transaction, not of a single row, so a CHECK constraint cannot express it. Rows are inserted one at a time, so a normal trigger would see a half-written transaction.
+- **Decision.** A `CONSTRAINT TRIGGER ... DEFERRABLE INITIALLY DEFERRED` on both `ledger_entries` and `ledger_transactions` that, at COMMIT, requires ≥2 entries, equal debits and credits, one currency, and accounts of that currency.
+- **Why.** The last line of defence is in the database: even raw SQL that bypasses the service cannot commit an unbalanced or empty transaction. The service also checks first (`assertBalanced`) so our own bugs get a clear message.
+- **Trade-off.** The check runs once per entry row at COMMIT (re-reading the transaction's few entries); cheap at this scale.
+
+## D-010 Lock accounts in ascending id order (Phase 1)
+
+- **Context.** Two postings touching the same two accounts in opposite order (A then B, B then A) can deadlock.
+- **Decision.** `post()` locks all touched accounts in one `SELECT ... WHERE id = ANY($1) ORDER BY id FOR UPDATE`, and updates them in the same order.
+- **Why.** A single global lock order makes a deadlock cycle impossible; contending postings simply queue. The test runs 40 parallel postings, half listing the accounts in reverse order, with no deadlock and no lost update.
+- **Note.** Transactions use READ COMMITTED: row locks give the correctness we need, and SERIALIZABLE would add retry loops for no benefit here.
