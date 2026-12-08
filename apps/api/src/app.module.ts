@@ -12,6 +12,9 @@ import { EventsModule } from './events/events.module';
 import { IdempotencyModule } from './idempotency/idempotency.module';
 import { PaymentIntentsModule } from './payment-intents/payment-intents.module';
 import { PaymentMethodsModule } from './payment-methods/payment-methods.module';
+import { RefundsModule } from './refunds/refunds.module';
+import { PayoutsModule } from './payouts/payouts.module';
+import { BalanceModule } from './balance/balance.module';
 import { assignRequestId } from './common/request-id';
 import { LOG_REDACT_PATHS } from './common/logging';
 
@@ -44,6 +47,9 @@ import { LOG_REDACT_PATHS } from './common/logging';
     CustomersModule,
     PaymentMethodsModule,
     PaymentIntentsModule,
+    RefundsModule,
+    PayoutsModule,
+    BalanceModule,
   ],
 })
 export class AppModule {}

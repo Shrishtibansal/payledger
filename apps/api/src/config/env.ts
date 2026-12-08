@@ -18,6 +18,8 @@ export interface AppConfig {
   rateLimitPerMinute: number;
   /** Artificial delay of the fake processor, to make "processing" observable. */
   processorLatencyMs: number;
+  /** Simulated bank transfer time before a payout is marked paid. */
+  payoutDelaySeconds: number;
 }
 
 function required(env: NodeJS.ProcessEnv, name: string): string {
@@ -78,6 +80,7 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): AppConfig {
     logLevel: env.LOG_LEVEL ?? 'info',
     rateLimitPerMinute: positiveInt(env.RATE_LIMIT_PER_MINUTE ?? '100', 'RATE_LIMIT_PER_MINUTE'),
     processorLatencyMs: nonNegativeInt(env.PROCESSOR_LATENCY_MS ?? '0', 'PROCESSOR_LATENCY_MS'),
+    payoutDelaySeconds: nonNegativeInt(env.PAYOUT_DELAY_SECONDS ?? '30', 'PAYOUT_DELAY_SECONDS'),
   };
 }
 

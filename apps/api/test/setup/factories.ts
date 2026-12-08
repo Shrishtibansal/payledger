@@ -51,3 +51,31 @@ export async function eventually<T>(
     await new Promise((r) => setTimeout(r, 25));
   }
 }
+
+/** A succeeded payment for `merchant` (card 4242), confirmed through the real API. */
+export async function paidIntent(
+  app: INestApplication,
+  merchant: TestMerchant,
+  amount = 10_000,
+  currency = 'usd',
+): Promise<{ id: string; fee_amount: number; net_amount: number }> {
+  const auth = { Authorization: `Bearer ${merchant.apiKey}` };
+  const server = app.getHttpServer();
+  const pm = await request(server)
+    .post('/v1/payment_methods')
+    .set(auth)
+    .send({ card: { number: '4242424242424242', exp_month: 12, exp_year: 2034, cvc: '123' } })
+    .expect(201);
+  const pi = await request(server)
+    .post('/v1/payment_intents')
+    .set(auth)
+    .send({ amount, currency, payment_method: pm.body.id })
+    .expect(201);
+  const confirmed = await request(server)
+    .post(`/v1/payment_intents/${pi.body.id}/confirm`)
+    .set(auth)
+    .set('Idempotency-Key', randomUUID())
+    .expect(200);
+  if (confirmed.body.status !== 'succeeded') throw new Error('payment did not succeed');
+  return confirmed.body;
+}

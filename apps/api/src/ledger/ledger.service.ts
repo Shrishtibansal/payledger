@@ -38,10 +38,11 @@ export class LedgerInvariantError extends Error {
   override name = 'LedgerInvariantError';
 }
 
-interface LockedAccount {
+export interface LockedAccount {
   id: string;
   type: AccountType;
   currency: string;
+  balance: bigint;
 }
 
 /**
@@ -138,10 +139,7 @@ export class LedgerService {
     assertBalanced(input.entries);
 
     const accountIds = [...new Set(input.entries.map((e) => e.accountId))].sort();
-    const locked: LockedAccount[] = await manager.query(
-      `SELECT id, type, currency FROM ledger_accounts WHERE id = ANY($1::uuid[]) ORDER BY id FOR UPDATE`,
-      [accountIds],
-    );
+    const locked = await this.lockAccounts(manager, accountIds);
     if (locked.length !== accountIds.length) {
       throw new LedgerInvariantError('Posting refers to an account that does not exist');
     }
@@ -187,6 +185,21 @@ export class LedgerService {
     }
 
     return { id, type: input.type, currency: input.currency, entries: input.entries };
+  }
+
+  /**
+   * Locks accounts (FOR UPDATE) in ascending id order and returns their current state.
+   * Callers that must read a balance before posting (payouts) lock through here, with EVERY
+   * account the posting will touch, so all code paths take locks in the same global order.
+   * Locking a row this transaction already holds is a no-op, so post() can lock again.
+   */
+  async lockAccounts(manager: EntityManager, ids: string[]): Promise<LockedAccount[]> {
+    const rows: (Omit<LockedAccount, 'balance'> & { balance: string })[] = await manager.query(
+      `SELECT id, type, currency, balance::text AS balance FROM ledger_accounts
+        WHERE id = ANY($1::uuid[]) ORDER BY id FOR UPDATE`,
+      [[...new Set(ids)].sort()],
+    );
+    return rows.map((r) => ({ ...r, balance: BigInt(r.balance) }));
   }
 
   /**

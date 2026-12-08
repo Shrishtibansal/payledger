@@ -135,3 +135,20 @@ Each entry: context, options considered, decision, why, trade-off. Newest at the
 
 - **Decision.** Express 5's simple query parser is kept; `created[gte]` is a flat key validated by the DTO.
 - **Why.** The extended parser builds nested objects from query strings (`a[b][c]=1`), a known prototype-pollution and type-confusion surface, for one filter that does not need it.
+
+## D-023 Payouts lock every account they will touch, in id order, before reading the balance (Phase 5)
+
+- **Context.** Section 5.5 says "lock the merchant's merchant_payable row, check balance". But the posting also touches `platform_cash`. If a payout locked `merchant_payable` first and then `platform_cash`, while a capture locked them in id order (`platform_cash` first, if its id is lower), each could hold the row the other needs: a deadlock.
+- **Decision.** `LedgerService.lockAccounts()` locks both accounts in ascending id order and returns the balance read under the lock. `post()` then locks again, which is a no-op for rows already held.
+- **Why.** One global lock order for every code path. The mixed-load test (captures, refunds and payouts for one merchant, in parallel) finishes with no deadlock errors.
+
+## D-024 Refund rules (Phase 5)
+
+- Only `succeeded` payments are refundable (409 `payment_intent_not_refundable`); fully refunded → 409 `charge_already_refunded`; more than what is left → 400 `amount_too_large`.
+- Fees are not returned (as with Stripe): the merchant bears the full refunded amount, so its balance can go negative. Payouts can never make it negative (422 `insufficient_balance`).
+- Refunds are synchronous and always `succeeded` in test mode (the processor has no refund failure cases).
+
+## D-025 Balance transactions are computed from ledger entries (Phase 5)
+
+- **Decision.** `GET /v1/balance_transactions` is a query over the merchant's `merchant_payable` entries, with the running balance from a window function (`sum(...) OVER (ORDER BY entry id)`), computed before the page is cut. Ids are `bt_<entry id>`.
+- **Why.** No second copy of the data that could drift from the ledger. Entry ids are a bigserial, so they are a natural, strictly increasing cursor.
