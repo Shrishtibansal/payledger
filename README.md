@@ -89,6 +89,20 @@ npm run seed -w apps/api                    # optional demo data (API must be ru
 npm run make-admin -w apps/api -- demo@payledger.test
 ```
 
+### Hosting it (Render + Neon, free tiers)
+
+[`render.yaml`](render.yaml) is a Render Blueprint for two services: the API image with the worker embedded, and the dashboard as a static site. The database is a Neon Postgres.
+
+1. In Neon, create the role `payledger_owner` and the database `payledger` owned by it. Then, connected as the owner, create the app role **with SQL**, not in the console (console roles join `neon_superuser`, which would bypass the ledger's restrictions):
+   `CREATE ROLE payledger_app LOGIN PASSWORD '…'; GRANT CONNECT ON DATABASE payledger TO payledger_app;`
+   Use the **direct** connection host, not `-pooler`: the job scheduler takes session advisory locks, and a transaction pooler would share those sessions.
+2. Run the migrations from your own machine as the owner. They grant the app role exactly what it needs:
+   `DATABASE_OWNER_URL='postgres://payledger_owner:…@…neon.tech/payledger?sslmode=require' npm run migration:run -w apps/api`
+3. In Render, choose **New → Blueprint**, pick this repository, and paste the app role's URL as `DATABASE_URL`. Render generates `JWT_SECRET` and connects the two services' URLs (CORS and `VITE_API_URL`).
+4. Optional demo data: `SEED_API_URL=https://<api>.onrender.com npm run seed -w apps/api`.
+
+The owner password never goes to Render, so the running API cannot alter or delete ledger rows. A free Render service sleeps after 15 idle minutes, so the first request after that takes about a minute.
+
 ## Using the API (curl walkthrough)
 
 Create an account and a secret key (the dashboard does this for you under **Developers → API keys**):
@@ -251,7 +265,7 @@ apps/api/            NestJS API + worker (one image)
 apps/web/            React 18 + Vite + Tailwind dashboard, nginx config
 load/                load test (plain Node)
 docker/ docker-compose.yml
-docs/                SPEC, DECISIONS (42 records), LOAD-TEST, INTERVIEW, phase notes
+docs/                SPEC, DECISIONS (43 records), LOAD-TEST, INTERVIEW, phase notes
 ```
 
 ## Documentation

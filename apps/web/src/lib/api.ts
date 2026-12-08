@@ -1,5 +1,6 @@
 /** A tiny API client for the dashboard. Every call sends the session token. */
-const BASE = (import.meta.env.VITE_API_URL as string | undefined) ?? '';
+// Empty = same origin (dev proxy, Docker nginx). On Render: the API's public URL.
+const BASE = ((import.meta.env.VITE_API_URL as string | undefined) ?? '').replace(/\/+$/, '');
 const TOKEN_KEY = 'payledger.token';
 
 export interface ApiErrorBody {

@@ -240,3 +240,8 @@ Each entry: context, options considered, decision, why, trade-off. Newest at the
 
 - **Decision.** `TRUST_PROXY_HOPS` (default 0) sets Express `trust proxy` to that number; Docker sets 1 (nginx).
 - **Why.** Behind a proxy every request would come from the proxy's IP, so audit logs would be useless. `trust proxy = true` would let any client forge `X-Forwarded-For`; a hop count trusts only the proxies that are really there.
+
+## D-043 Hosting: Render (API + static dashboard) and Neon, migrations run locally
+
+- **Decision.** `render.yaml` deploys the API image as a free web service with `WORKER_MODE=embedded`, and the dashboard as a static site built with `VITE_API_URL` set to the API's public URL. The database is Neon's free Postgres on its direct (non-pooler) host. Render holds only the app role's URL; migrations run from the developer's machine as the owner.
+- **Why.** Both are free without a card expiry, and a Blueprint makes the setup reviewable in the repo. A free plan has no background workers, so the jobs run in the API process (the advisory-lock scheduler already allows that). The pooler would break session advisory locks. Keeping the owner role off the server keeps the rule that the running API cannot update or delete ledger rows. For the same reason the app role is created with SQL: roles made in the Neon console join `neon_superuser`. The cost: a sleeping free service takes about a minute to wake, and the dashboard calls the API cross-origin, so CORS must allow exactly the dashboard's URL.

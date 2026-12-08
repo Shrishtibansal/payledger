@@ -1,0 +1,77 @@
+# Render Blueprint: the public demo (TEST MODE, no real money moves).
+#
+# Two services on Render's free tier:
+#   payledger-api        the API image (apps/api/Dockerfile) with the worker embedded
+#   payledger-dashboard  the React dashboard as a static site, calling the API by its public URL
+#
+# The database is not here: it is a Neon Postgres. Migrations are NOT run by Render. They run
+# from a developer machine as the owner role, so the owner password never leaves that machine
+# and the API only ever holds the restricted app role (see docs/DECISIONS.md, "Hosting").
+services:
+  - type: web
+    name: payledger-api
+    runtime: docker
+    plan: free
+    region: singapore
+    dockerfilePath: ./apps/api/Dockerfile
+    dockerContext: .
+    healthCheckPath: /health/ready
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: PORT
+        value: '3000'
+      # One instance, so the jobs run inside the API process (a free plan has no workers).
+      - key: WORKER_MODE
+        value: embedded
+      # The app role on Neon's DIRECT host (not the -pooler one: the job scheduler uses session
+      # advisory locks, which a transaction pooler would hand to other sessions). Ends ?sslmode=require.
+      - key: DATABASE_URL
+        sync: false
+      - key: JWT_SECRET
+        generateValue: true
+      # CORS allows exactly the dashboard's public URL.
+      - key: DASHBOARD_ORIGIN
+        fromService:
+          type: web
+          name: payledger-dashboard
+          envVarKey: RENDER_EXTERNAL_URL
+      # Render's router sits in front of the API: trust one hop for the client IP in audit logs.
+      - key: TRUST_PROXY_HOPS
+        value: '1'
+      - key: PROCESSOR_LATENCY_MS
+        value: '300'
+      - key: PAYOUT_DELAY_SECONDS
+        value: '30'
+      - key: LOG_LEVEL
+        value: info
+
+  - type: web
+    name: payledger-dashboard
+    runtime: static
+    buildCommand: npm ci --workspace apps/web --include-workspace-root --ignore-scripts --no-audit --no-fund && npm run build -w apps/web
+    staticPublishPath: ./apps/web/dist
+    envVars:
+      - key: NODE_VERSION
+        value: '24'
+      # Baked into the bundle at build time.
+      - key: VITE_API_URL
+        fromService:
+          type: web
+          name: payledger-api
+          envVarKey: RENDER_EXTERNAL_URL
+    routes:
+      # A single-page app: deep links like /platform are served index.html.
+      - type: rewrite
+        source: /*
+        destination: /index.html
+    headers:
+      - path: /*
+        name: X-Frame-Options
+        value: DENY
+      - path: /*
+        name: X-Content-Type-Options
+        value: nosniff
+      - path: /*
+        name: Referrer-Policy
+        value: no-referrer
