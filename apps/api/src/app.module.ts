@@ -1,0 +1,33 @@
+import { Module } from '@nestjs/common';
+import { LoggerModule } from 'nestjs-pino';
+import { ConfigModule } from './config/config.module';
+import { APP_CONFIG, AppConfig } from './config/env';
+import { DatabaseModule } from './database/database.module';
+import { HealthModule } from './health/health.module';
+import { assignRequestId } from './common/request-id';
+import { LOG_REDACT_PATHS } from './common/logging';
+
+@Module({
+  imports: [
+    ConfigModule,
+    LoggerModule.forRootAsync({
+      inject: [APP_CONFIG],
+      useFactory: (config: AppConfig) => ({
+        pinoHttp: {
+          level: config.nodeEnv === 'test' ? 'silent' : config.logLevel,
+          genReqId: assignRequestId,
+          // Card numbers, CVCs, passwords and keys must never reach a log line.
+          redact: { paths: LOG_REDACT_PATHS, censor: '[REDACTED]' },
+          customProps: (req) => ({ request_id: (req as { id?: string }).id }),
+          transport:
+            config.nodeEnv === 'development'
+              ? { target: 'pino-pretty', options: { singleLine: true } }
+              : undefined,
+        },
+      }),
+    }),
+    DatabaseModule,
+    HealthModule,
+  ],
+})
+export class AppModule {}
