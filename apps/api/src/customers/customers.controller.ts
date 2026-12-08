@@ -1,16 +1,18 @@
-import { Body, Controller, Get, Param, Post, Query, UseGuards } from '@nestjs/common';
+import { Body, Controller, Get, Param, Post, Query, Res, UseGuards } from '@nestjs/common';
+import type { Response } from 'express';
 import { ApiBearerAuth, ApiProperty, ApiPropertyOptional, ApiTags } from '@nestjs/swagger';
 import { InjectDataSource } from '@nestjs/typeorm';
 import { IsEmail, IsOptional, IsString, MaxLength } from 'class-validator';
 import { DataSource } from 'typeorm';
 import { ApiKeyGuard } from '../api-keys/api-key.guard';
 import { Auth, AuthContext } from '../common/auth/auth-context';
-import { inTransaction } from '../common/db/transaction';
 import { ApiError } from '../common/errors/api-error';
 import { IdParam } from '../common/id-param.pipe';
 import { ListQuery, paginate, toList } from '../common/pagination';
 import { IsMetadata } from '../common/validators/metadata';
 import { EventsService } from '../events/events.service';
+import { Idempotent, send } from '../idempotency/idempotency-key.decorator';
+import { IdempotencyService, IdempotentRequest } from '../idempotency/idempotency.service';
 import { Customer, presentCustomer } from './customer.entity';
 
 class CreateCustomerDto {
@@ -47,11 +49,17 @@ export class CustomersController {
   constructor(
     @InjectDataSource() private readonly dataSource: DataSource,
     private readonly events: EventsService,
+    private readonly idempotency: IdempotencyService,
   ) {}
 
   @Post()
-  create(@Auth() auth: AuthContext, @Body() body: CreateCustomerDto) {
-    return inTransaction(this.dataSource, async (m) => {
+  async create(
+    @Auth() auth: AuthContext,
+    @Body() body: CreateCustomerDto,
+    @Idempotent() idem: IdempotentRequest,
+    @Res({ passthrough: true }) res: Response,
+  ) {
+    const outcome = await this.idempotency.run(idem, 201, async (m) => {
       const repo = m.getRepository(Customer);
       const customer = await repo.save(
         repo.create({
@@ -65,6 +73,7 @@ export class CustomersController {
       await this.events.emit(m, auth.merchantId, 'customer.created', presented);
       return presented;
     });
+    return send(res, outcome);
   }
 
   @Get()

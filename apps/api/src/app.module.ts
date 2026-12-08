@@ -9,6 +9,7 @@ import { AuditModule } from './audit/audit.module';
 import { AuthModule } from './auth/auth.module';
 import { CustomersModule } from './customers/customers.module';
 import { EventsModule } from './events/events.module';
+import { IdempotencyModule } from './idempotency/idempotency.module';
 import { PaymentIntentsModule } from './payment-intents/payment-intents.module';
 import { PaymentMethodsModule } from './payment-methods/payment-methods.module';
 import { assignRequestId } from './common/request-id';
@@ -39,6 +40,7 @@ import { LOG_REDACT_PATHS } from './common/logging';
     AuditModule,
     AuthModule,
     EventsModule,
+    IdempotencyModule,
     CustomersModule,
     PaymentMethodsModule,
     PaymentIntentsModule,

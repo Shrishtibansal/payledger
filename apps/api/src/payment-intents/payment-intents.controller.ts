@@ -1,8 +1,11 @@
-import { Body, Controller, Get, HttpCode, Param, Post, Query, UseGuards } from '@nestjs/common';
+import { Body, Controller, Get, Param, Post, Query, Res, UseGuards } from '@nestjs/common';
+import type { Response } from 'express';
 import { ApiBearerAuth, ApiTags } from '@nestjs/swagger';
 import { ApiKeyGuard } from '../api-keys/api-key.guard';
 import { Auth, AuthContext } from '../common/auth/auth-context';
 import { IdParam } from '../common/id-param.pipe';
+import { Idempotent, send } from '../idempotency/idempotency-key.decorator';
+import type { IdempotentRequest } from '../idempotency/idempotency.service';
 import {
   ConfirmPaymentIntentDto,
   CreatePaymentIntentDto,
@@ -18,8 +21,13 @@ export class PaymentIntentsController {
   constructor(private readonly intents: PaymentIntentsService) {}
 
   @Post()
-  create(@Auth() auth: AuthContext, @Body() body: CreatePaymentIntentDto) {
-    return this.intents.create(auth, body);
+  async create(
+    @Auth() auth: AuthContext,
+    @Body() body: CreatePaymentIntentDto,
+    @Idempotent() idem: IdempotentRequest,
+    @Res({ passthrough: true }) res: Response,
+  ) {
+    return send(res, await this.intents.create(auth, body, idem));
   }
 
   @Get()
@@ -32,19 +40,25 @@ export class PaymentIntentsController {
     return this.intents.get(auth, id);
   }
 
+  /** Idempotency-Key required: this moves money. */
   @Post(':id/confirm')
-  @HttpCode(200)
-  confirm(
+  async confirm(
     @Auth() auth: AuthContext,
     @Param('id', new IdParam('payment_intent')) id: string,
     @Body() body: ConfirmPaymentIntentDto,
+    @Idempotent({ required: true }) idem: IdempotentRequest,
+    @Res({ passthrough: true }) res: Response,
   ) {
-    return this.intents.confirm(auth, id, body);
+    return send(res, await this.intents.confirm(auth, id, body, idem));
   }
 
   @Post(':id/cancel')
-  @HttpCode(200)
-  cancel(@Auth() auth: AuthContext, @Param('id', new IdParam('payment_intent')) id: string) {
-    return this.intents.cancel(auth, id);
+  async cancel(
+    @Auth() auth: AuthContext,
+    @Param('id', new IdParam('payment_intent')) id: string,
+    @Idempotent() idem: IdempotentRequest,
+    @Res({ passthrough: true }) res: Response,
+  ) {
+    return send(res, await this.intents.cancel(auth, id, idem));
   }
 }

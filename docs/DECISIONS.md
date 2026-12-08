@@ -117,3 +117,21 @@ Each entry: context, options considered, decision, why, trade-off. Newest at the
 
 - **Decision.** `processor_cards` and `processor_charges` are tables the rest of the app never queries; only `FakeProcessorService` touches them, with its own statements (never inside our transactions).
 - **Why.** It behaves like an external system (separate commits, idempotent API, latency) without running a second service. Swapping in a real HTTP client later changes one class.
+
+## D-020 Idempotency claimed inside the business transaction (Phase 4)
+
+- **Decision.** `INSERT ... ON CONFLICT DO NOTHING` on `(merchant_id, key)` runs in the same transaction as the business write, and the response is stored before COMMIT. For confirm (three transactions) the key is claimed in step 1 and completed in step 3.
+- **Why.** Key and effect commit together, so there is no window where the payment happened but the key does not record it (or the reverse). A concurrent request with the same key blocks on the uncommitted key row and then sees the committed result, so it replays instead of running twice.
+- **What is stored.** 2xx and business-rule 4xx (e.g. 409 wrong state, 404). Not 5xx (the client should retry) and not validation errors (the pipe rejects them before the key is touched, so the client can fix the body and reuse the key).
+- **Business errors.** The business transaction rolls back together with the claim, so the error is written under the key in a second, short transaction.
+
+## D-021 Abandoned in-progress keys are taken over after 60 s (Phase 4)
+
+- **Context.** For confirm, the key is committed as `in_progress` in step 1. If the process dies before step 3, the key would answer 409 `request_in_progress` for 24 hours.
+- **Decision.** A key still `in_progress` after 60 s, for the _same_ request hash, may be claimed again. Expired keys (24 h) may be reused for anything.
+- **Why safe.** Re-running confirm is protected by the payment intent's own state machine and row lock: the intent is already `processing` or finished, so the re-run gets a clear 409 or the finished state instead of a second charge. The idempotency layer is a convenience on top of that, not the only guard.
+
+## D-022 Query parameters with brackets kept flat (Phase 4)
+
+- **Decision.** Express 5's simple query parser is kept; `created[gte]` is a flat key validated by the DTO.
+- **Why.** The extended parser builds nested objects from query strings (`a[b][c]=1`), a known prototype-pollution and type-confusion surface, for one filter that does not need it.

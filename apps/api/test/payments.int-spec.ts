@@ -1,4 +1,5 @@
 import { INestApplication } from '@nestjs/common';
+import { randomUUID } from 'node:crypto';
 import request from 'supertest';
 import { DataSource } from 'typeorm';
 import { createMerchant, TestMerchant } from './setup/factories';
@@ -16,7 +17,12 @@ describe('Customers, payment methods and payment intents (integration)', () => {
     const server = app.getHttpServer();
     return {
       get: (path: string) => request(server).get(path).set(auth),
-      post: (path: string, body: object = {}) => request(server).post(path).set(auth).send(body),
+      // Confirm requires an Idempotency-Key; each call here is a new request, so a new key.
+      post: (path: string, body: object = {}) => {
+        const req = request(server).post(path).set(auth);
+        if (path.endsWith('/confirm')) req.set('Idempotency-Key', randomUUID());
+        return req.send(body);
+      },
     };
   };
 

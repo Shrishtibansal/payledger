@@ -3,7 +3,7 @@ import type { Request, Response } from 'express';
 import { ApiError, ErrorType } from './api-error';
 import { requestIdOf } from '../request-id';
 
-interface ErrorBody {
+export interface ErrorBody {
   error: { type: ErrorType; code: string; message: string; param?: string; request_id: string };
 }
 
@@ -27,17 +27,21 @@ export class ApiErrorFilter implements ExceptionFilter {
     }
 
     for (const [name, value] of Object.entries(apiError.headers)) res.setHeader(name, value);
-    const body: ErrorBody = {
-      error: {
-        type: apiError.type,
-        code: apiError.code,
-        message: apiError.message,
-        ...(apiError.param ? { param: apiError.param } : {}),
-        request_id: requestId,
-      },
-    };
-    res.status(apiError.status).json(body);
+    res.status(apiError.status).json(errorBody(apiError, requestId));
   }
+}
+
+/** The one error shape (Section 7). Also used to store error responses for idempotent replay. */
+export function errorBody(apiError: ApiError, requestId: string): ErrorBody {
+  return {
+    error: {
+      type: apiError.type,
+      code: apiError.code,
+      message: apiError.message,
+      ...(apiError.param ? { param: apiError.param } : {}),
+      request_id: requestId,
+    },
+  };
 }
 
 export function toApiError(exception: unknown): ApiError {

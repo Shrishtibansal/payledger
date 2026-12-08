@@ -11,6 +11,7 @@ import { Customer } from '../customers/customer.entity';
 import { EventsService } from '../events/events.service';
 import { LedgerService } from '../ledger/ledger.service';
 import { PaymentMethod } from '../payment-methods/payment-method.entity';
+import { IdempotencyService, IdempotentRequest, Outcome } from '../idempotency/idempotency.service';
 import { ChargeResult, FakeProcessorService } from '../processor/fake-processor.service';
 import { PaymentIntent, presentPaymentIntent } from './payment-intent.entity';
 import { CreatePaymentIntentDto, ListPaymentIntentsQuery } from './payment-intents.dto';
@@ -18,12 +19,17 @@ import { PaymentIntentAction, transition } from './state-machine';
 
 export type PresentedPaymentIntent = ReturnType<typeof presentPaymentIntent>;
 
-/** Hooks that let the idempotency layer join the confirm transactions (Phase 4). */
-export interface ConfirmHooks {
-  /** Runs inside step 1's transaction, before anything else. */
-  beforeStart?: (manager: EntityManager) => Promise<void>;
-  /** Runs inside the transaction that produces the final answer, with that answer. */
-  beforeFinish?: (manager: EntityManager, response: PresentedPaymentIntent) => Promise<void>;
+/** An idempotent replay found in step 1: stop and answer with the stored response. */
+class ReplayFound {
+  constructor(
+    readonly status: number,
+    readonly body: PresentedPaymentIntent,
+  ) {}
+}
+
+/** For internal callers (dashboard demo, tests) that do not use an Idempotency-Key. */
+export function noIdempotency(auth: AuthContext, requestId = 'internal'): IdempotentRequest {
+  return { merchantId: auth.merchantId, key: undefined, method: '', path: '', body: {}, requestId };
 }
 
 @Injectable()
@@ -35,15 +41,21 @@ export class PaymentIntentsService {
     private readonly ledger: LedgerService,
     private readonly events: EventsService,
     private readonly processor: FakeProcessorService,
+    private readonly idempotency: IdempotencyService,
   ) {}
 
-  async create(auth: AuthContext, dto: CreatePaymentIntentDto): Promise<PresentedPaymentIntent> {
+  async create(
+    auth: AuthContext,
+    dto: CreatePaymentIntentDto,
+    idem: IdempotentRequest,
+  ): Promise<Outcome<PresentedPaymentIntent>> {
     const check = checkAmount(dto.amount, dto.currency);
     if (!check.ok) {
       const param = check.code === 'currency_unsupported' ? 'currency' : 'amount';
       throw ApiError.invalid(check.code, check.message, param);
     }
-    return inTransaction(this.dataSource, async (m) => {
+    // Validation errors are thrown before the idempotency key is claimed: they are never stored.
+    return this.idempotency.run(idem, 201, async (m) => {
       if (dto.customer) await this.requireCustomer(m, auth.merchantId, dto.customer);
       const pm = dto.payment_method
         ? await this.requirePaymentMethod(m, auth.merchantId, dto.payment_method, dto.customer)
@@ -95,8 +107,12 @@ export class PaymentIntentsService {
     return toList(rows.map(presentPaymentIntent), hasMore);
   }
 
-  async cancel(auth: AuthContext, id: string): Promise<PresentedPaymentIntent> {
-    return inTransaction(this.dataSource, async (m) => {
+  async cancel(
+    auth: AuthContext,
+    id: string,
+    idem: IdempotentRequest,
+  ): Promise<Outcome<PresentedPaymentIntent>> {
+    return this.idempotency.run(idem, 200, async (m) => {
       const intent = await this.lock(m, id, auth.merchantId);
       await this.apply(m, intent, 'cancel', {});
       const presented = presentPaymentIntent(intent);
@@ -122,34 +138,49 @@ export class PaymentIntentsService {
     auth: AuthContext,
     id: string,
     body: { payment_method?: string },
-    hooks: ConfirmHooks = {},
-  ): Promise<PresentedPaymentIntent> {
-    // ---- Step 1
-    const started = await inTransaction(this.dataSource, async (m) => {
-      await hooks.beforeStart?.(m);
-      const intent = await this.lock(m, id, auth.merchantId);
-      if (body.payment_method) {
-        const pm = await this.requirePaymentMethod(
-          m,
-          auth.merchantId,
-          body.payment_method,
-          intent.customerId ?? undefined,
-        );
-        await this.apply(m, intent, 'attach_payment_method', { paymentMethodId: pm.id });
-      }
-      // A new reference for every attempt, saved BEFORE calling the processor: retries of this
-      // attempt (or crash recovery) reuse it and can never charge twice, while a new attempt
-      // after a decline gets a fresh one.
-      await this.apply(m, intent, 'confirm', {
-        failureCode: null,
-        failureMessage: null,
-        processorReference: `att_${randomBytes(12).toString('hex')}`,
+    idem: IdempotentRequest,
+  ): Promise<Outcome<PresentedPaymentIntent>> {
+    // ---- Step 1 (the idempotency key is claimed in this transaction)
+    let keyId: string | null = null;
+    let started: { intent: PaymentIntent; token: string };
+    try {
+      started = await inTransaction(this.dataSource, async (m) => {
+        if (idem.key) {
+          const claim = await this.idempotency.claim(m, idem);
+          if (claim.kind === 'replay') {
+            throw new ReplayFound(claim.status, claim.body as PresentedPaymentIntent);
+          }
+          keyId = claim.id;
+        }
+        const intent = await this.lock(m, id, auth.merchantId);
+        if (body.payment_method) {
+          const pm = await this.requirePaymentMethod(
+            m,
+            auth.merchantId,
+            body.payment_method,
+            intent.customerId ?? undefined,
+          );
+          await this.apply(m, intent, 'attach_payment_method', { paymentMethodId: pm.id });
+        }
+        // A new reference for every attempt, saved BEFORE calling the processor: retries of this
+        // attempt (or crash recovery) reuse it and can never charge twice, while a new attempt
+        // after a decline gets a fresh one.
+        await this.apply(m, intent, 'confirm', {
+          failureCode: null,
+          failureMessage: null,
+          processorReference: `att_${randomBytes(12).toString('hex')}`,
+        });
+        const pm = await m
+          .getRepository(PaymentMethod)
+          .findOneByOrFail({ id: intent.paymentMethodId! });
+        return { intent, token: pm.token };
       });
-      const pm = await m
-        .getRepository(PaymentMethod)
-        .findOneByOrFail({ id: intent.paymentMethodId! });
-      return { intent, token: pm.token };
-    });
+    } catch (err) {
+      if (err instanceof ReplayFound) return { status: err.status, body: err.body, replayed: true };
+      // Step 1 rolled back, claim included: record a business-rule error under the key.
+      await this.idempotency.storeBusinessError(idem, err);
+      throw err;
+    }
 
     // ---- Step 2 (no transaction open)
     let result: ChargeResult | null;
@@ -166,14 +197,22 @@ export class PaymentIntentsService {
       result = null;
     }
 
-    // ---- Step 3
-    return inTransaction(this.dataSource, async (m) => {
-      const presented = result
-        ? await this.applyProcessorResult(m, id, result)
-        : presentPaymentIntent(await this.lock(m, id, auth.merchantId));
-      await hooks.beforeFinish?.(m, presented);
-      return presented;
-    });
+    // ---- Step 3 (the key's stored response commits with the result)
+    try {
+      const body = await inTransaction(this.dataSource, async (m) => {
+        const presented = result
+          ? await this.applyProcessorResult(m, id, result)
+          : presentPaymentIntent(await this.lock(m, id, auth.merchantId));
+        if (keyId) await this.idempotency.complete(m, keyId, 200, presented);
+        return presented;
+      });
+      return { status: 200, body, replayed: false };
+    } catch (err) {
+      // Unexpected failure after step 1 committed: free the key so the client can retry
+      // (the intent stays processing; recovery finishes it).
+      await this.idempotency.release(idem);
+      throw err;
+    }
   }
 
   /**
